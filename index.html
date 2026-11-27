@@ -138,7 +138,7 @@
               <span id="preview-title">50-second timeline</span>
               <span id="preview-increment" class="tabular">10 × 5s increments</span>
             </div>
-            <div class="preview-bars" aria-hidden="true">
+            <div id="preview-bars" class="preview-bars" aria-hidden="true">
               <span class="preview-seg filled"></span>
               <span class="preview-seg filled-mid"></span>
               <span class="preview-seg filled-soft"></span>
@@ -328,7 +328,7 @@
           <div class="result-filter">
             <div class="result-filter-head">
               <span class="result-filter-label">Sections:</span>
-              <button id="open-timers-result-btn" type="button" class="inline-link">⏱ Section Timers</button>
+              <button id="open-timers-result-btn" type="button" class="inline-link">⏱ Edit Timers</button>
             </div>
             <div id="inline-category-pills" class="pill-group compact"></div>
           </div>
@@ -338,17 +338,26 @@
     </main>
   </div>
 
-  <!-- SECTION TIME LIMITS MODAL / MOBILE BOTTOM SHEET -->
+  <!-- TIME LIMITS MODAL / MOBILE BOTTOM SHEET (Sections + Per Clue) -->
   <div id="timers-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="timers-modal-title">
     <div class="modal-sheet">
       <div class="modal-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <div>
-          <h2 id="timers-modal-title" class="modal-title">Section Time Limits</h2>
-          <p class="modal-subtitle">Set a custom total timer for any section (split equally across 10 clues).</p>
+          <h2 id="timers-modal-title" class="modal-title">Time Limits</h2>
+          <p id="timers-modal-subtitle" class="modal-subtitle">Customize total time per section or set exact seconds for each clue.</p>
         </div>
         <button id="close-timers-btn" type="button" class="btn-ghost btn-icon" aria-label="Close timers">
           &times;
+        </button>
+      </div>
+
+      <div class="modal-tabs" role="tablist" aria-label="Timer editor mode">
+        <button id="tab-sections" type="button" role="tab" aria-selected="true" class="modal-tab active" data-timer-tab="sections">
+          By Section
+        </button>
+        <button id="tab-clues" type="button" role="tab" aria-selected="false" class="modal-tab" data-timer-tab="clues">
+          By Clue (1–10)
         </button>
       </div>
 
@@ -357,7 +366,7 @@
       </div>
 
       <div class="modal-footer">
-        <button id="reset-timers-btn" type="button" class="btn-ghost btn-md">Reset All to 50s</button>
+        <button id="reset-timers-btn" type="button" class="btn-ghost btn-md">Reset All</button>
         <button id="done-timers-btn" type="button" class="btn-primary btn-md">Done</button>
       </div>
     </div>

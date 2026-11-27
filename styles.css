@@ -1558,3 +1558,83 @@ kbd {
   }
 }
 
+/* Modal Tab Bar (By Section / By Clue) */
+.modal-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px 20px 0;
+  background-color: var(--surface);
+}
+
+.modal-tab {
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  color: var(--fg-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.modal-tab:hover {
+  color: var(--fg);
+  border-color: var(--border-strong);
+}
+
+.modal-tab.active {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.clue-pacing-summary {
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clue-pacing-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.clue-pacing-total {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.clue-pacing-note {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.clue-timer-num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+
+@media (max-width: 640px) {
+  .modal-tabs {
+    padding: 8px 16px 0;
+  }
+
+  .modal-tab {
+    min-height: 40px;
+  }
+}
+
+
