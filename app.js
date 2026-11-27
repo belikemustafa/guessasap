@@ -487,6 +487,7 @@
     roundTimerBadge: document.getElementById('round-timer-badge'),
     segmentCountdown: document.getElementById('segment-countdown'),
     totalClock: document.getElementById('total-clock'),
+    mobilePauseBtn: document.getElementById('mobile-pause-btn'),
     timelineSegments: document.getElementById('timeline-segments'),
     timelinePlayhead: document.getElementById('timeline-playhead'),
     timelineRuler: document.getElementById('timeline-ruler'),
@@ -506,6 +507,7 @@
     resultPointsSub: document.getElementById('result-points-sub'),
     nextRoundBtn: document.getElementById('next-round-btn'),
 
+    dossierSection: document.querySelector('.dossier-section'),
     dossierHeading: document.getElementById('dossier-heading'),
     poolIndicator: document.getElementById('pool-indicator'),
     cluesGrid: document.getElementById('clues-grid'),
@@ -982,14 +984,15 @@
     els.pauseBtn.classList.toggle('hidden', !show);
     els.pausedBanner.classList.toggle('hidden', !(show && state.paused));
 
-    if (state.paused) {
-      els.pauseIcon.innerHTML = '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
-      els.pauseLabel.textContent = 'Resume';
-    } else {
-      els.pauseIcon.innerHTML =
-        '<rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect>';
-      els.pauseLabel.textContent = 'Pause';
-    }
+    const svgMarkup = state.paused
+      ? '<polygon points="6 4 20 12 6 20 6 4"></polygon>'
+      : '<rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect>';
+
+    els.pauseIcon.innerHTML = svgMarkup;
+    els.pauseLabel.textContent = state.paused ? 'Resume' : 'Pause';
+
+    const mobileSvg = els.mobilePauseBtn?.querySelector('svg');
+    if (mobileSvg) mobileSvg.innerHTML = svgMarkup;
   }
 
   // --- CLUE CARDS & LATEST SPOTLIGHT ---
@@ -1002,6 +1005,8 @@
     for (let i = 0; i < TOTAL_CLUES; i++) {
       const card = document.createElement('div');
       card.className = 'clue-card is-locked';
+      // Newest unlocked clue appears at the top on mobile screens while staying 01 -> 10 on desktop
+      card.style.setProperty('--mobile-order', String(-(i + 1)));
 
       const top = document.createElement('div');
       top.className = 'clue-card-top';
@@ -1113,6 +1118,11 @@
         slot.val.textContent = '—';
         slot.meta.textContent = `${unlockAt} · ${durTag}`;
       }
+    }
+
+    // Keep newest clue scrolled to top in the mobile clue pane
+    if (newlyUnlockedIndex >= 0 && els.dossierSection && window.innerWidth <= 640) {
+      els.dossierSection.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
@@ -1245,6 +1255,54 @@
     state.rafId = requestAnimationFrame(tick);
   }
 
+  // --- MOBILE VISUAL VIEWPORT LOCK (Keeps Timer + Clues + Input Visible Above Phone Keyboard) ---
+  let baselineViewportHeight = window.innerHeight || 0;
+  let lastViewportWidth = window.innerWidth || 0;
+
+  function setMobilePlayLock(locked) {
+    document.documentElement.classList.toggle('mobile-play-lock', locked);
+    document.body.classList.toggle('mobile-play-lock', locked);
+    if (!locked) {
+      document.body.classList.remove('keyboard-open');
+    }
+    syncVisualViewport();
+  }
+
+  function syncVisualViewport() {
+    const vv = window.visualViewport;
+    const widthNow = window.innerWidth || 0;
+    if (Math.abs(widthNow - lastViewportWidth) > 40) {
+      // Orientation changed — reset baseline height
+      lastViewportWidth = widthNow;
+      baselineViewportHeight = vv ? vv.height : window.innerHeight;
+    }
+
+    const vh = vv ? vv.height : window.innerHeight;
+    const vTop = vv ? vv.offsetTop : 0;
+
+    if (vh > baselineViewportHeight) {
+      baselineViewportHeight = vh;
+    }
+
+    document.documentElement.style.setProperty('--vv-height', `${Math.round(vh)}px`);
+    document.documentElement.style.setProperty('--vv-top', `${Math.round(vTop)}px`);
+
+    const isMobileWidth = widthNow <= 640;
+    const shrankForKeyboard = baselineViewportHeight - vh > 110;
+    const inputFocusedOnTouch = isTouchDevice() && document.activeElement === els.guessInput;
+    const kbOpen =
+      isMobileWidth &&
+      state.phase === 'playing' &&
+      (shrankForKeyboard || inputFocusedOnTouch);
+
+    document.body.classList.toggle('keyboard-open', kbOpen);
+
+    // Prevent iOS Safari from drifting the outer document scroll while locked
+    if (isMobileWidth && state.phase === 'playing' && window.scrollY !== 0) {
+      window.scrollTo(0, 0);
+    }
+  }
+
   // --- ROUND LIFECYCLE ---
   function isTouchDevice() {
     return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -1294,6 +1352,7 @@
     els.guessSubmitBtn.disabled = false;
     setFeedback('Guess anytime — earlier answers earn more points.', 'muted');
 
+    setMobilePlayLock(true);
     buildTimelineDOM();
     buildClueSlots();
     renderClueStates(0);
@@ -1302,6 +1361,7 @@
     updatePoolIndicator();
 
     window.scrollTo({ top: 0, behavior: 'instant' });
+    if (els.dossierSection) els.dossierSection.scrollTop = 0;
     sfxUnlock();
 
     state.lastFrameTs = performance.now();
@@ -1332,6 +1392,8 @@
     if (document.activeElement === els.guessInput) {
       els.guessInput.blur();
     }
+
+    setMobilePlayLock(false);
 
     let earnedPoints = 0;
     if (won) {
@@ -1406,6 +1468,7 @@
     stopLoop();
     state.phase = 'start';
     state.paused = false;
+    setMobilePlayLock(false);
     els.gameView.classList.add('hidden');
     els.startView.classList.remove('hidden');
     updatePauseButton();
@@ -1560,7 +1623,23 @@
   }
 
   els.pauseBtn.addEventListener('click', togglePause);
+  els.mobilePauseBtn?.addEventListener('click', togglePause);
   els.resumeInlineBtn.addEventListener('click', togglePause);
+
+  // Sync visual viewport smoothly when mobile keyboard opens/closes or Safari scrolls
+  els.guessInput.addEventListener('focus', () => {
+    syncVisualViewport();
+    setTimeout(syncVisualViewport, 120);
+    setTimeout(syncVisualViewport, 320);
+  });
+  els.guessInput.addEventListener('blur', () => {
+    setTimeout(syncVisualViewport, 80);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncVisualViewport);
+    window.visualViewport.addEventListener('scroll', syncVisualViewport);
+  }
+  window.addEventListener('resize', syncVisualViewport);
 
   els.soundBtn.addEventListener('click', () => {
     state.soundEnabled = !state.soundEnabled;
@@ -1608,6 +1687,7 @@
   });
 
   // --- INIT ---
+  syncVisualViewport();
   loadPreferences();
   buildTimelineDOM();
   renderCategoryPills();

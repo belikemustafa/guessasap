@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>GuessASAP — 50 Seconds · 10 Clues</title>
   <meta name="description" content="Guess the famous person in 50 seconds. 10 progressive clues revealed every 5 seconds across 300+ global, Indian, Kannada, and historical icons." />
   <meta property="og:title" content="GuessASAP — 50 Seconds · 10 Clues" />
@@ -208,6 +208,12 @@
               <span id="segment-countdown" class="segment-countdown">Next clue in 5.0s</span>
               <span class="sep" aria-hidden="true">|</span>
               <span id="total-clock" class="total-clock">00.0s / 50.0s</span>
+              <button id="mobile-pause-btn" type="button" class="mobile-inline-pause" aria-label="Pause or resume" title="Pause / Resume">
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                  <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                </svg>
+              </button>
             </div>
           </div>
 

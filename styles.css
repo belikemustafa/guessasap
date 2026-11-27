@@ -1637,4 +1637,161 @@ kbd {
   }
 }
 
+/* ==========================================================================
+   Mobile Keyboard-Proof Gameplay Layout (Timer + Clues + Input Always Visible)
+   ========================================================================== */
+
+.icon-xs {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.mobile-inline-pause {
+  display: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  margin-left: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  color: var(--fg-muted);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  html.mobile-play-lock,
+  body.mobile-play-lock {
+    overflow: hidden;
+    overscroll-behavior: none;
+    height: 100%;
+  }
+
+  body.mobile-play-lock .app-shell {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vv-top, 0px);
+    height: var(--vv-height, 100dvh);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  body.mobile-play-lock .site-header {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  body.mobile-play-lock .main-stage {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 8px 12px 0;
+  }
+
+  body.mobile-play-lock .game-view {
+    flex: 1;
+    min-height: 0;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  /* 1. Top Fixed Zone: Compact 50s Timeline — NEVER scrolls away */
+  body.mobile-play-lock .timeline-card {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    gap: 6px;
+    border-radius: var(--radius-md);
+  }
+
+  /* Latest clue is already pinned at top of the clue list below — avoid duplication */
+  body.mobile-play-lock .latest-spotlight {
+    display: none;
+  }
+
+  /* 2. Middle Scrollable Zone: Revealed Clues newest-first */
+  body.mobile-play-lock .dossier-section {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+
+  body.mobile-play-lock .clues-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  body.mobile-play-lock .clue-card {
+    order: var(--mobile-order, 0);
+    padding: 9px 12px;
+    gap: 3px;
+  }
+
+  body.mobile-play-lock .clue-card.is-locked,
+  body.mobile-play-lock .clue-card.is-next {
+    display: none;
+  }
+
+  /* 3. Bottom Fixed Zone: Typing Bar pinned directly above phone keyboard */
+  body.mobile-play-lock .guess-dock {
+    position: static;
+    flex-shrink: 0;
+    margin: 0 -12px;
+    padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  body.mobile-play-lock .attempts-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  body.mobile-play-lock .attempts-list {
+    flex-wrap: nowrap;
+  }
+
+  body.mobile-play-lock .attempt-pill {
+    white-space: nowrap;
+  }
+
+  /* Extra-compact mode automatically engaged when software keyboard is open */
+  body.mobile-play-lock.keyboard-open .site-header {
+    display: none;
+  }
+
+  body.mobile-play-lock.keyboard-open .mobile-inline-pause {
+    display: inline-flex;
+  }
+
+  body.mobile-play-lock.keyboard-open .timeline-ruler,
+  body.mobile-play-lock.keyboard-open .dossier-header {
+    display: none;
+  }
+
+  body.mobile-play-lock.keyboard-open .timeline-card {
+    padding: 8px 11px;
+    gap: 5px;
+  }
+
+  body.mobile-play-lock.keyboard-open .guess-input,
+  body.mobile-play-lock.keyboard-open .guess-submit {
+    height: 42px;
+  }
+
+  body.mobile-play-lock.keyboard-open .guess-dock {
+    padding: 6px 12px 6px;
+    gap: 5px;
+  }
+}
+
+
 
