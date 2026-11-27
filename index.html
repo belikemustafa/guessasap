@@ -58,6 +58,22 @@
             </button>
 
             <button
+              id="timers-btn"
+              type="button"
+              title="Customize section time limits"
+              aria-label="Customize section time limits"
+              class="btn-ghost btn-compact"
+            >
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="13" r="8"></circle>
+                <path d="M12 9v4l2.5 1.5"></path>
+                <path d="M9 2h6"></path>
+              </svg>
+              <span class="hide-xs">Timers</span>
+              <span id="timers-dot" class="timers-dot hidden" aria-hidden="true"></span>
+            </button>
+
+            <button
               id="sound-btn"
               type="button"
               title="Toggle subtle sound effects"
@@ -109,18 +125,18 @@
       <section id="start-view" class="start-view fade-in">
         <div class="start-stack">
           <div class="hero-copy">
-            <p class="eyebrow">10 Clues · 5 Seconds Each · 50 Seconds Total</p>
+            <p id="hero-eyebrow" class="eyebrow">10 Clues · 5 Seconds Each · 50 Seconds Total</p>
             <h1 class="hero-title">Who is hiding behind the clues?</h1>
             <p class="hero-subtitle">
-              Every 5 seconds, a new clue unlocks — starting with gender, age, height, and profession. Mix any sections below and guess before the 50-second line runs out.
+              A new clue unlocks at every step — starting with gender, age, height, and profession. Mix sections below and customize time limits for any section.
             </p>
           </div>
 
-          <!-- Calm 50-second line preview -->
+          <!-- Calm timeline preview -->
           <div class="preview-card">
             <div class="preview-top">
-              <span>50-second timeline</span>
-              <span class="tabular">10 × 5s increments</span>
+              <span id="preview-title">50-second timeline</span>
+              <span id="preview-increment" class="tabular">10 × 5s increments</span>
             </div>
             <div class="preview-bars" aria-hidden="true">
               <span class="preview-seg filled"></span>
@@ -136,8 +152,8 @@
             </div>
             <div class="preview-bottom tabular">
               <span>0s · Gender</span>
-              <span>15s · Profession</span>
-              <span>50s · Finish</span>
+              <span id="preview-mid">15s · Profession</span>
+              <span id="preview-end">50s · Finish</span>
             </div>
           </div>
 
@@ -148,6 +164,16 @@
               <span id="selected-summary" class="selected-summary tabular">All · 319 people</span>
             </div>
             <div id="category-pills" class="pill-group" role="group" aria-label="Select one or more game sections"></div>
+            <div class="section-tools-row">
+              <button id="open-timers-inline-btn" type="button" class="inline-timer-btn">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="13" r="8"></circle>
+                  <path d="M12 9v4l2.5 1.5"></path>
+                  <path d="M9 2h6"></path>
+                </svg>
+                <span id="inline-timers-label">Customize time limit per section (Default: 50s)</span>
+              </button>
+            </div>
           </div>
 
           <!-- CTA -->
@@ -175,6 +201,7 @@
               <span id="clue-counter-badge" class="clue-counter tabular">Clue 1 / 10</span>
               <span class="sep" aria-hidden="true">·</span>
               <span id="active-clue-name" class="active-clue-label">Gender</span>
+              <span id="round-timer-badge" class="round-timer-badge hidden tabular"></span>
             </div>
 
             <div class="timeline-meta-right tabular">
@@ -299,13 +326,41 @@
         <!-- Result footer with multi-select section switcher -->
         <div id="result-footer" class="result-footer hidden">
           <div class="result-filter">
-            <span class="result-filter-label">Sections:</span>
+            <div class="result-filter-head">
+              <span class="result-filter-label">Sections:</span>
+              <button id="open-timers-result-btn" type="button" class="inline-link">⏱ Section Timers</button>
+            </div>
             <div id="inline-category-pills" class="pill-group compact"></div>
           </div>
           <span class="shortcut-hint hide-xs">Press <kbd>Enter</kbd> for next random person</span>
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- SECTION TIME LIMITS MODAL / MOBILE BOTTOM SHEET -->
+  <div id="timers-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="timers-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <h2 id="timers-modal-title" class="modal-title">Section Time Limits</h2>
+          <p class="modal-subtitle">Set a custom total timer for any section (split equally across 10 clues).</p>
+        </div>
+        <button id="close-timers-btn" type="button" class="btn-ghost btn-icon" aria-label="Close timers">
+          &times;
+        </button>
+      </div>
+
+      <div id="timers-list" class="timers-list">
+        <!-- Populated dynamically by app.js -->
+      </div>
+
+      <div class="modal-footer">
+        <button id="reset-timers-btn" type="button" class="btn-ghost btn-md">Reset All to 50s</button>
+        <button id="done-timers-btn" type="button" class="btn-primary btn-md">Done</button>
+      </div>
+    </div>
   </div>
 
   <script src="data/global-entertainment.js"></script>

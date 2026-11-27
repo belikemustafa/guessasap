@@ -5,15 +5,24 @@
   const INDIVIDUAL_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id);
 
   const TOTAL_CLUES = 10;
-  const SECONDS_PER_CLUE = 5;
-  const TOTAL_SECONDS = TOTAL_CLUES * SECONDS_PER_CLUE; // 50s total
-  const TOTAL_MS = TOTAL_SECONDS * 1000;
+  const DEFAULT_TOTAL_SECONDS = 50;
+  const MIN_TOTAL_SECONDS = 20;
+  const MAX_TOTAL_SECONDS = 150;
+  const STEP_SECONDS = 10;
+  const TIMER_PRESETS = [30, 50, 80, 100];
 
   // --- STATE ---
   const state = {
     phase: 'start', // 'start' | 'playing' | 'won' | 'lost'
     // Empty Set means "All" sections are active; otherwise union of selected section IDs
     selectedCategories: new Set(),
+    // Global default time limit + per-section overrides (total seconds for all 10 clues)
+    defaultSeconds: DEFAULT_TOTAL_SECONDS,
+    sectionTimers: {}, // e.g. { Kannada: 80, History: 30 }
+    // Active round timing
+    roundTotalSeconds: DEFAULT_TOTAL_SECONDS,
+    roundTimerSource: '', // section name if overridden, else ''
+    wasPausedBeforeModal: false,
     deck: [],
     lastPersonName: null,
     currentPerson: null,
@@ -30,6 +39,76 @@
     rafId: null,
     endedAtTs: 0
   };
+
+  function getRoundTotalSeconds() {
+    return state.roundTotalSeconds;
+  }
+
+  function getRoundSecPerClue() {
+    return state.roundTotalSeconds / TOTAL_CLUES;
+  }
+
+  function getRoundTotalMs() {
+    return state.roundTotalSeconds * 1000;
+  }
+
+  function clampTotalSeconds(val) {
+    const n = Math.round(Number(val) / STEP_SECONDS) * STEP_SECONDS;
+    if (Number.isNaN(n)) return DEFAULT_TOTAL_SECONDS;
+    return Math.max(MIN_TOTAL_SECONDS, Math.min(MAX_TOTAL_SECONDS, n));
+  }
+
+  function formatSec(sec) {
+    return Number.isInteger(sec) ? String(sec) : sec.toFixed(1);
+  }
+
+  function getEffectiveSectionSeconds(sectionId) {
+    if (Object.prototype.hasOwnProperty.call(state.sectionTimers, sectionId)) {
+      return state.sectionTimers[sectionId];
+    }
+    return state.defaultSeconds;
+  }
+
+  function hasCustomTimers() {
+    return (
+      state.defaultSeconds !== DEFAULT_TOTAL_SECONDS ||
+      Object.keys(state.sectionTimers).length > 0
+    );
+  }
+
+  function resolveRoundTimer(person) {
+    const personCats = person?.categories || (person?.category ? [person.category] : []);
+    // Prioritize sections the player explicitly selected; if "All" is active, inspect all of the person's sections
+    const relevantCats =
+      state.selectedCategories.size > 0
+        ? personCats.filter((c) => state.selectedCategories.has(c))
+        : personCats;
+
+    const overridden = relevantCats.filter((c) =>
+      Object.prototype.hasOwnProperty.call(state.sectionTimers, c)
+    );
+
+    if (overridden.length > 0) {
+      // Prefer the person's primary category if it has a custom timer; otherwise pick the matching override with the most generous limit
+      let chosen = overridden[0];
+      if (person?.category && overridden.includes(person.category)) {
+        chosen = person.category;
+      } else {
+        chosen = overridden.reduce((best, cur) =>
+          state.sectionTimers[cur] > state.sectionTimers[best] ? cur : best
+        );
+      }
+      return {
+        totalSeconds: state.sectionTimers[chosen],
+        source: chosen
+      };
+    }
+
+    return {
+      totalSeconds: state.defaultSeconds,
+      source: ''
+    };
+  }
 
   // --- STORAGE & THEME ---
   function loadPreferences() {
@@ -50,6 +129,23 @@
         }
       }
 
+      const savedTimers = JSON.parse(localStorage.getItem('guessasap_timers_v1') || 'null');
+      if (savedTimers && typeof savedTimers === 'object') {
+        if (typeof savedTimers.defaultSeconds === 'number') {
+          state.defaultSeconds = clampTotalSeconds(savedTimers.defaultSeconds);
+        }
+        if (savedTimers.sectionTimers && typeof savedTimers.sectionTimers === 'object') {
+          Object.entries(savedTimers.sectionTimers).forEach(([catId, secs]) => {
+            if (INDIVIDUAL_CATEGORIES.includes(catId) && typeof secs === 'number') {
+              const clamped = clampTotalSeconds(secs);
+              if (clamped !== state.defaultSeconds) {
+                state.sectionTimers[catId] = clamped;
+              }
+            }
+          });
+        }
+      }
+
       const savedTheme = localStorage.getItem('guessasap_theme');
       if (savedTheme === 'dark' || savedTheme === 'light') {
         state.theme = savedTheme;
@@ -67,6 +163,18 @@
   function saveSelectedSections() {
     try {
       localStorage.setItem('guessasap_sections', JSON.stringify([...state.selectedCategories]));
+    } catch (_) {}
+  }
+
+  function saveTimers() {
+    try {
+      localStorage.setItem(
+        'guessasap_timers_v1',
+        JSON.stringify({
+          defaultSeconds: state.defaultSeconds,
+          sectionTimers: state.sectionTimers
+        })
+      );
     } catch (_) {}
   }
 
@@ -237,7 +345,6 @@
       } else {
         state.selectedCategories.add(catId);
       }
-      // If all individual sections are selected, normalize back to "All"
       if (state.selectedCategories.size === INDIVIDUAL_CATEGORIES.length) {
         state.selectedCategories.clear();
       }
@@ -246,6 +353,7 @@
     saveSelectedSections();
     renderCategoryPills();
     updatePoolIndicator();
+    updateTimerIndicators();
   }
 
   function refillDeck() {
@@ -276,6 +384,8 @@
     pauseBtn: document.getElementById('pause-btn'),
     pauseIcon: document.getElementById('pause-icon'),
     pauseLabel: document.getElementById('pause-label'),
+    timersBtn: document.getElementById('timers-btn'),
+    timersDot: document.getElementById('timers-dot'),
     soundBtn: document.getElementById('sound-btn'),
     soundOnIcon: document.getElementById('sound-on-icon'),
     soundOffIcon: document.getElementById('sound-off-icon'),
@@ -285,14 +395,23 @@
 
     startView: document.getElementById('start-view'),
     gameView: document.getElementById('game-view'),
+    heroEyebrow: document.getElementById('hero-eyebrow'),
+    previewTitle: document.getElementById('preview-title'),
+    previewIncrement: document.getElementById('preview-increment'),
+    previewMid: document.getElementById('preview-mid'),
+    previewEnd: document.getElementById('preview-end'),
     categoryPills: document.getElementById('category-pills'),
     inlineCategoryPills: document.getElementById('inline-category-pills'),
     selectedSummary: document.getElementById('selected-summary'),
+    openTimersInlineBtn: document.getElementById('open-timers-inline-btn'),
+    inlineTimersLabel: document.getElementById('inline-timers-label'),
+    openTimersResultBtn: document.getElementById('open-timers-result-btn'),
     startGameBtn: document.getElementById('start-game-btn'),
     startBtnLabel: document.getElementById('start-btn-label'),
 
     clueCounterBadge: document.getElementById('clue-counter-badge'),
     activeClueName: document.getElementById('active-clue-name'),
+    roundTimerBadge: document.getElementById('round-timer-badge'),
     segmentCountdown: document.getElementById('segment-countdown'),
     totalClock: document.getElementById('total-clock'),
     timelineSegments: document.getElementById('timeline-segments'),
@@ -328,28 +447,209 @@
     giveUpBtn: document.getElementById('give-up-btn'),
     attemptsRow: document.getElementById('attempts-row'),
     attemptsList: document.getElementById('attempts-list'),
-    resultFooter: document.getElementById('result-footer')
+    resultFooter: document.getElementById('result-footer'),
+
+    timersModal: document.getElementById('timers-modal'),
+    timersList: document.getElementById('timers-list'),
+    closeTimersBtn: document.getElementById('close-timers-btn'),
+    resetTimersBtn: document.getElementById('reset-timers-btn'),
+    doneTimersBtn: document.getElementById('done-timers-btn')
   };
 
-  // --- BUILD 50-SECOND TIMELINE DOM ---
+  // --- SECTION TIME LIMITS MODAL ---
+  function isTimersModalOpen() {
+    return !els.timersModal.classList.contains('hidden');
+  }
+
+  function openTimersModal() {
+    // Pause active round gently while editing timers
+    if (state.phase === 'playing' && !state.paused) {
+      state.wasPausedBeforeModal = false;
+      togglePause();
+    } else {
+      state.wasPausedBeforeModal = true;
+    }
+    renderTimersModal();
+    els.timersModal.classList.remove('hidden');
+  }
+
+  function closeTimersModal() {
+    els.timersModal.classList.add('hidden');
+    if (state.phase === 'playing' && state.paused && !state.wasPausedBeforeModal) {
+      togglePause();
+    }
+  }
+
+  function setDefaultTimer(newSec) {
+    state.defaultSeconds = clampTotalSeconds(newSec);
+    // Clean up any section override that now matches the new default
+    Object.keys(state.sectionTimers).forEach((catId) => {
+      if (state.sectionTimers[catId] === state.defaultSeconds) {
+        delete state.sectionTimers[catId];
+      }
+    });
+    saveTimers();
+    renderTimersModal();
+    renderCategoryPills();
+    updateTimerIndicators();
+  }
+
+  function setSectionTimer(catId, newSec) {
+    const clamped = clampTotalSeconds(newSec);
+    if (clamped === state.defaultSeconds) {
+      delete state.sectionTimers[catId];
+    } else {
+      state.sectionTimers[catId] = clamped;
+    }
+    saveTimers();
+    renderTimersModal();
+    renderCategoryPills();
+    updateTimerIndicators();
+  }
+
+  function resetAllTimers() {
+    state.defaultSeconds = DEFAULT_TOTAL_SECONDS;
+    state.sectionTimers = {};
+    saveTimers();
+    renderTimersModal();
+    renderCategoryPills();
+    updateTimerIndicators();
+  }
+
+  function renderTimersModal() {
+    const rows = [];
+
+    // 1. Default Row
+    const defPerClue = state.defaultSeconds / TOTAL_CLUES;
+    const defIsCustom = state.defaultSeconds !== DEFAULT_TOTAL_SECONDS;
+    rows.push(`
+      <div class="timer-row is-default-row ${defIsCustom ? 'is-custom' : ''}">
+        <div class="timer-row-top">
+          <div class="timer-row-name-wrap">
+            <span class="timer-row-name">Default (All Sections)</span>
+            <span class="timer-row-badge">${defIsCustom ? 'Custom Default' : 'Standard'}</span>
+          </div>
+          <span class="timer-row-readout">${state.defaultSeconds}s · ${formatSec(defPerClue)}s / clue</span>
+        </div>
+        <div class="timer-row-controls">
+          <div class="timer-presets">
+            ${TIMER_PRESETS.map(
+              (p) => `<button type="button" class="timer-preset-btn ${state.defaultSeconds === p ? 'active' : ''}" data-timer-target="default" data-timer-set="${p}">${p}s</button>`
+            ).join('')}
+          </div>
+          <div class="timer-stepper">
+            <button type="button" class="stepper-btn" data-timer-target="default" data-timer-delta="-${STEP_SECONDS}" ${state.defaultSeconds <= MIN_TOTAL_SECONDS ? 'disabled' : ''} aria-label="Decrease default time">−</button>
+            <button type="button" class="stepper-btn" data-timer-target="default" data-timer-delta="${STEP_SECONDS}" ${state.defaultSeconds >= MAX_TOTAL_SECONDS ? 'disabled' : ''} aria-label="Increase default time">+</button>
+          </div>
+        </div>
+      </div>
+    `);
+
+    // 2. Per-Section Rows
+    CATEGORIES.filter((c) => c.id !== 'all').forEach((cat) => {
+      const hasOverride = Object.prototype.hasOwnProperty.call(state.sectionTimers, cat.id);
+      const sec = getEffectiveSectionSeconds(cat.id);
+      const perClue = sec / TOTAL_CLUES;
+
+      rows.push(`
+        <div class="timer-row ${hasOverride ? 'is-custom' : ''}">
+          <div class="timer-row-top">
+            <div class="timer-row-name-wrap">
+              <span class="timer-row-name">${cat.label}</span>
+              <span class="timer-row-badge">${hasOverride ? 'Custom' : 'Default'}</span>
+            </div>
+            <span class="timer-row-readout">${sec}s · ${formatSec(perClue)}s / clue</span>
+          </div>
+          <div class="timer-row-controls">
+            <div class="timer-presets">
+              ${TIMER_PRESETS.map(
+                (p) => `<button type="button" class="timer-preset-btn ${hasOverride && sec === p ? 'active' : ''}" data-timer-target="${cat.id}" data-timer-set="${p}">${p}s</button>`
+              ).join('')}
+              ${
+                hasOverride
+                  ? `<button type="button" class="timer-reset-link" data-timer-reset="${cat.id}">Use default</button>`
+                  : ''
+              }
+            </div>
+            <div class="timer-stepper">
+              <button type="button" class="stepper-btn" data-timer-target="${cat.id}" data-timer-delta="-${STEP_SECONDS}" ${sec <= MIN_TOTAL_SECONDS ? 'disabled' : ''} aria-label="Decrease ${cat.label} time">−</button>
+              <button type="button" class="stepper-btn" data-timer-target="${cat.id}" data-timer-delta="${STEP_SECONDS}" ${sec >= MAX_TOTAL_SECONDS ? 'disabled' : ''} aria-label="Increase ${cat.label} time">+</button>
+            </div>
+          </div>
+        </div>
+      `);
+    });
+
+    els.timersList.innerHTML = rows.join('');
+  }
+
+  function updateTimerIndicators() {
+    const customCount = Object.keys(state.sectionTimers).length;
+    const anyCustom = hasCustomTimers();
+
+    els.timersDot.classList.toggle('hidden', !anyCustom);
+    els.openTimersInlineBtn.classList.toggle('has-custom', anyCustom);
+
+    if (customCount > 0) {
+      const summaryParts = Object.entries(state.sectionTimers)
+        .slice(0, 3)
+        .map(([k, v]) => `${k}: ${v}s`);
+      const extra = customCount > 3 ? ` +${customCount - 3}` : '';
+      els.inlineTimersLabel.textContent = `Custom timers — ${summaryParts.join(' · ')}${extra}`;
+    } else if (state.defaultSeconds !== DEFAULT_TOTAL_SECONDS) {
+      els.inlineTimersLabel.textContent = `Default timer: ${state.defaultSeconds}s (${formatSec(state.defaultSeconds / TOTAL_CLUES)}s / clue) — Edit per section`;
+    } else {
+      els.inlineTimersLabel.textContent = 'Customize time limit per section (Default: 50s)';
+    }
+
+    // Reflect selected section's timer dynamically in the Start preview card
+    let previewTotal = state.defaultSeconds;
+    let previewLabelSuffix = '';
+    if (state.selectedCategories.size === 1) {
+      const onlyCat = [...state.selectedCategories][0];
+      previewTotal = getEffectiveSectionSeconds(onlyCat);
+      if (Object.prototype.hasOwnProperty.call(state.sectionTimers, onlyCat)) {
+        previewLabelSuffix = ` (${onlyCat})`;
+      }
+    }
+    const previewStep = previewTotal / TOTAL_CLUES;
+    els.heroEyebrow.textContent = `10 Clues · ${formatSec(previewStep)} Seconds Each · ${previewTotal} Seconds Total`;
+    els.previewTitle.textContent = `${previewTotal}-second timeline${previewLabelSuffix}`;
+    els.previewIncrement.textContent = `10 × ${formatSec(previewStep)}s increments`;
+    els.previewMid.textContent = `${formatSec(previewStep * 3)}s · Profession`;
+    els.previewEnd.textContent = `${previewTotal}s · Finish`;
+  }
+
+  // --- BUILD DYNAMIC TIMELINE DOM ---
   const segmentFillEls = [];
   const segmentWrapEls = [];
 
   function buildTimelineDOM() {
+    const totalSec = getRoundTotalSeconds();
+    const secPerClue = getRoundSecPerClue();
+
+    els.timelineSegments.setAttribute('aria-valuemax', String(totalSec));
+    els.timelineSegments.setAttribute('aria-label', `${totalSec}-second game timer`);
     els.timelineSegments.innerHTML = '';
     els.timelineRuler.innerHTML = '';
     segmentFillEls.length = 0;
     segmentWrapEls.length = 0;
 
+    // Show clean sub-ticks inside each segment (1s ticks when secPerClue <= 8, else 4 equal sub-divisions)
+    const tickDivisions = secPerClue <= 8 ? Math.round(secPerClue) : 5;
+
     for (let i = 0; i < TOTAL_CLUES; i++) {
+      const segStart = i * secPerClue;
+      const segEnd = (i + 1) * secPerClue;
+
       const seg = document.createElement('div');
       seg.className = 'timeline-seg';
-      seg.title = `Clue ${i + 1}: ${CLUE_LABELS[i]} (${i * 5}s – ${(i + 1) * 5}s)`;
+      seg.title = `Clue ${i + 1}: ${CLUE_LABELS[i]} (${formatSec(segStart)}s – ${formatSec(segEnd)}s)`;
 
-      for (let tick = 1; tick < SECONDS_PER_CLUE; tick++) {
+      for (let tick = 1; tick < tickDivisions; tick++) {
         const tMark = document.createElement('span');
         tMark.className = 'timeline-seg-tick';
-        tMark.style.left = `${(tick / SECONDS_PER_CLUE) * 100}%`;
+        tMark.style.left = `${(tick / tickDivisions) * 100}%`;
         seg.appendChild(tMark);
       }
 
@@ -363,16 +663,16 @@
 
       const rCell = document.createElement('div');
       rCell.className = 'ruler-cell';
-      const startSec = i * SECONDS_PER_CLUE;
 
       const leftLabel = document.createElement('span');
-      leftLabel.textContent = `${startSec}s`;
-      if (startSec % 10 !== 0) leftLabel.className = 'ruler-hide-mobile';
+      leftLabel.textContent = `${formatSec(segStart)}s`;
+      // On narrow mobile screens show every 2nd tick (0, 2, 4, 6, 8) + final 10th tick so labels never crowd
+      if (i % 2 !== 0) leftLabel.className = 'ruler-hide-mobile';
       rCell.appendChild(leftLabel);
 
       if (i === TOTAL_CLUES - 1) {
         const endLabel = document.createElement('span');
-        endLabel.textContent = `${TOTAL_SECONDS}s`;
+        endLabel.textContent = `${totalSec}s`;
         rCell.appendChild(endLabel);
       }
       els.timelineRuler.appendChild(rCell);
@@ -394,6 +694,11 @@
         const isSelected =
           cat.id === 'all' ? isAllSelected : state.selectedCategories.has(cat.id);
 
+        const customSec =
+          cat.id !== 'all' && Object.prototype.hasOwnProperty.call(state.sectionTimers, cat.id)
+            ? state.sectionTimers[cat.id]
+            : null;
+
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.setAttribute('aria-pressed', String(isSelected));
@@ -406,9 +711,11 @@
           .join(' ');
 
         const check = isSelected && cat.id !== 'all' ? '✓ ' : '';
+        const timerBadge = customSec ? `<span class="pill-timer-tag">${customSec}s</span>` : '';
+
         btn.innerHTML = compact
-          ? `<span>${check}${cat.label}</span>`
-          : `<span>${check}${cat.label}</span><span class="pill-count">${count}</span>`;
+          ? `<span>${check}${cat.label}</span>${timerBadge}`
+          : `<span>${check}${cat.label}</span><span class="pill-count">${count}</span>${timerBadge}`;
 
         btn.addEventListener('click', () => toggleCategory(cat.id));
         container.appendChild(btn);
@@ -457,6 +764,7 @@
   const clueCardEls = [];
 
   function buildClueSlots() {
+    const secPerClue = getRoundSecPerClue();
     els.cluesGrid.innerHTML = '';
     clueCardEls.length = 0;
 
@@ -483,7 +791,7 @@
 
       const meta = document.createElement('span');
       meta.className = 'clue-time tabular';
-      meta.textContent = `${i * SECONDS_PER_CLUE}s`;
+      meta.textContent = `${formatSec(i * secPerClue)}s`;
 
       top.appendChild(title);
       top.appendChild(meta);
@@ -522,6 +830,7 @@
     if (!person) return;
     const isFinished = state.phase === 'won' || state.phase === 'lost';
     const isPaused = state.phase === 'playing' && state.paused;
+    const secPerClue = getRoundSecPerClue();
 
     updateSpotlight(newlyUnlockedIndex >= 0);
 
@@ -530,6 +839,7 @@
       const isUnlocked = i < state.revealedCount;
       const isLatest = i === state.revealedCount - 1 && state.phase === 'playing';
       const isNext = i === state.revealedCount && state.phase === 'playing';
+      const unlockAt = `${formatSec(i * secPerClue)}s`;
 
       slot.card.className = 'clue-card';
       slot.meta.className = 'clue-time tabular';
@@ -539,7 +849,7 @@
         slot.card.classList.add('is-locked');
         slot.val.classList.add('is-paused');
         slot.val.textContent = isUnlocked ? 'Hidden while paused' : '—';
-        slot.meta.textContent = `${i * SECONDS_PER_CLUE}s`;
+        slot.meta.textContent = unlockAt;
         continue;
       }
 
@@ -552,7 +862,7 @@
           slot.meta.classList.add('is-active');
         } else {
           slot.card.classList.add('is-revealed');
-          slot.meta.textContent = `${i * SECONDS_PER_CLUE}s`;
+          slot.meta.textContent = unlockAt;
         }
         if (i === newlyUnlockedIndex) {
           void slot.card.offsetWidth;
@@ -564,20 +874,22 @@
         slot.meta.textContent = 'Unseen';
       } else if (isNext) {
         slot.card.classList.add('is-next');
-        slot.val.textContent = `Unlocks at ${i * SECONDS_PER_CLUE}s...`;
-        slot.meta.textContent = `${i * SECONDS_PER_CLUE}s`;
+        slot.val.textContent = `Unlocks at ${unlockAt}...`;
+        slot.meta.textContent = unlockAt;
       } else {
         slot.card.classList.add('is-locked');
         slot.val.textContent = '—';
-        slot.meta.textContent = `${i * SECONDS_PER_CLUE}s`;
+        slot.meta.textContent = unlockAt;
       }
     }
   }
 
   // --- 60FPS TIMELINE RENDERING ---
   function renderTimelineVisuals() {
-    const elapsedSec = Math.min(state.elapsedMs / 1000, TOTAL_SECONDS);
-    const pctTotal = (elapsedSec / TOTAL_SECONDS) * 100;
+    const totalSec = getRoundTotalSeconds();
+    const secPerClue = getRoundSecPerClue();
+    const elapsedSec = Math.min(state.elapsedMs / 1000, totalSec);
+    const pctTotal = (elapsedSec / totalSec) * 100;
 
     els.timelineSegments.setAttribute('aria-valuenow', elapsedSec.toFixed(1));
     els.timelinePlayhead.style.left = `${pctTotal}%`;
@@ -596,12 +908,12 @@
         ? 'var(--error)'
         : 'var(--fg)';
 
-    const activeSegIndex = Math.min(Math.floor(elapsedSec / SECONDS_PER_CLUE), TOTAL_CLUES - 1);
+    const activeSegIndex = Math.min(Math.floor(elapsedSec / secPerClue), TOTAL_CLUES - 1);
 
     for (let i = 0; i < TOTAL_CLUES; i++) {
-      const segStart = i * SECONDS_PER_CLUE;
-      const segElapsed = Math.max(0, Math.min(SECONDS_PER_CLUE, elapsedSec - segStart));
-      const segPct = (segElapsed / SECONDS_PER_CLUE) * 100;
+      const segStart = i * secPerClue;
+      const segElapsed = Math.max(0, Math.min(secPerClue, elapsedSec - segStart));
+      const segPct = (segElapsed / secPerClue) * 100;
 
       segmentFillEls[i].style.width = `${segPct}%`;
       segmentFillEls[i].style.backgroundColor = fillColor;
@@ -612,14 +924,15 @@
     els.clueCounterBadge.textContent = `Clue ${shownClueNum} / ${TOTAL_CLUES}`;
     els.activeClueName.textContent = CLUE_LABELS[shownClueNum - 1] || '';
 
-    const formattedTotal = elapsedSec.toFixed(1).padStart(4, '0');
-    els.totalClock.textContent = `${formattedTotal}s / ${TOTAL_SECONDS}.0s`;
+    const padLen = totalSec >= 100 ? 5 : 4;
+    const formattedTotal = elapsedSec.toFixed(1).padStart(padLen, '0');
+    els.totalClock.textContent = `${formattedTotal}s / ${totalSec}.0s`;
 
     if (state.phase === 'playing') {
       if (state.paused) {
         els.segmentCountdown.textContent = 'Paused';
       } else {
-        const nextBoundarySec = Math.min(shownClueNum * SECONDS_PER_CLUE, TOTAL_SECONDS);
+        const nextBoundarySec = Math.min(shownClueNum * secPerClue, totalSec);
         const remainingInSeg = Math.max(0, nextBoundarySec - elapsedSec);
         els.segmentCountdown.textContent =
           shownClueNum < TOTAL_CLUES
@@ -634,7 +947,7 @@
 
     if (state.phase === 'playing' && !state.paused && state.revealedCount < TOTAL_CLUES) {
       const nextSlot = clueCardEls[state.revealedCount];
-      const nextSec = state.revealedCount * SECONDS_PER_CLUE;
+      const nextSec = state.revealedCount * secPerClue;
       const left = Math.max(0, nextSec - elapsedSec);
       nextSlot.val.textContent = `Unlocks in ${left.toFixed(1)}s`;
     }
@@ -658,12 +971,14 @@
     }
 
     if (!state.paused) {
+      const totalMs = getRoundTotalMs();
+      const msPerClue = getRoundSecPerClue() * 1000;
       const dt = Math.min(now - state.lastFrameTs, 100);
-      state.elapsedMs = Math.min(TOTAL_MS, state.elapsedMs + dt);
+      state.elapsedMs = Math.min(totalMs, state.elapsedMs + dt);
 
       const targetRevealed = Math.min(
         TOTAL_CLUES,
-        Math.floor(state.elapsedMs / (SECONDS_PER_CLUE * 1000)) + 1
+        Math.floor(state.elapsedMs / msPerClue) + 1
       );
 
       if (targetRevealed > state.revealedCount) {
@@ -675,7 +990,7 @@
 
       renderTimelineVisuals();
 
-      if (state.elapsedMs >= TOTAL_MS) {
+      if (state.elapsedMs >= totalMs) {
         finishRound(false, 'timeout');
         return;
       }
@@ -693,6 +1008,10 @@
   function startRound() {
     stopLoop();
     state.currentPerson = drawRandomPerson();
+    const resolvedTimer = resolveRoundTimer(state.currentPerson);
+    state.roundTotalSeconds = resolvedTimer.totalSeconds;
+    state.roundTimerSource = resolvedTimer.source;
+
     state.phase = 'playing';
     state.elapsedMs = 0;
     state.revealedCount = 1;
@@ -708,12 +1027,26 @@
     els.attemptsList.innerHTML = '';
     els.dossierHeading.textContent = 'All 10 Clues';
 
+    // Show custom round timer badge when a section-specific or non-50s timer is active
+    if (state.roundTimerSource) {
+      els.roundTimerBadge.textContent = `${state.roundTimerSource} · ${state.roundTotalSeconds}s`;
+      els.roundTimerBadge.classList.remove('hidden');
+    } else if (state.roundTotalSeconds !== DEFAULT_TOTAL_SECONDS) {
+      els.roundTimerBadge.textContent = `${state.roundTotalSeconds}s`;
+      els.roundTimerBadge.classList.remove('hidden');
+    } else {
+      els.roundTimerBadge.classList.add('hidden');
+    }
+
+    els.skipClueBtn.textContent = `+${formatSec(getRoundSecPerClue())}s Clue`;
+
     els.guessInput.value = '';
     els.clearInputBtn.classList.add('hidden');
     els.guessInput.disabled = false;
     els.guessSubmitBtn.disabled = false;
     setFeedback('Guess anytime — earlier answers earn more points.', 'muted');
 
+    buildTimelineDOM();
     buildClueSlots();
     renderClueStates(0);
     renderTimelineVisuals();
@@ -726,7 +1059,6 @@
     state.lastFrameTs = performance.now();
     state.rafId = requestAnimationFrame(tick);
 
-    // Auto-focus on desktop; on phones let user see Clue 1 & timeline cleanly without forcing keyboard pop-up immediately
     if (!isTouchDevice()) {
       setTimeout(() => {
         els.guessInput.focus();
@@ -740,15 +1072,15 @@
     state.paused = false;
     state.endedAtTs = performance.now();
 
+    const totalSec = getRoundTotalSeconds();
     if (!won && reason === 'timeout') {
-      state.elapsedMs = TOTAL_MS;
+      state.elapsedMs = getRoundTotalMs();
       state.revealedCount = TOTAL_CLUES;
     }
 
     const person = state.currentPerson;
     const elapsedSec = state.elapsedMs / 1000;
 
-    // Dismiss mobile keyboard smoothly on round end so reveal card is fully visible
     if (document.activeElement === els.guessInput) {
       els.guessInput.blur();
     }
@@ -756,7 +1088,7 @@
     let earnedPoints = 0;
     if (won) {
       const baseCluePoints = (TOTAL_CLUES - state.revealedCount + 1) * 100;
-      const speedBonus = Math.round(((TOTAL_SECONDS - elapsedSec) / TOTAL_SECONDS) * 50);
+      const speedBonus = Math.round(((totalSec - elapsedSec) / totalSec) * 50);
       earnedPoints = baseCluePoints + speedBonus;
       state.score += earnedPoints;
       state.streak += 1;
@@ -784,7 +1116,7 @@
 
     const catsLabel = (person.categories || [person.category]).join(' · ');
     els.resultCategoryLabel.textContent = catsLabel;
-    els.resultTimeLabel.textContent = `${elapsedSec.toFixed(1)}s · Clue ${state.revealedCount} of ${TOTAL_CLUES}`;
+    els.resultTimeLabel.textContent = `${elapsedSec.toFixed(1)}s / ${totalSec}s · Clue ${state.revealedCount} of ${TOTAL_CLUES}`;
     els.resultName.textContent = person.name;
     els.resultSummary.textContent = person.summary;
 
@@ -829,6 +1161,48 @@
     els.gameView.classList.add('hidden');
     els.startView.classList.remove('hidden');
     updatePauseButton();
+    updateTimerIndicators();
+  });
+
+  // Timers modal triggers
+  els.timersBtn.addEventListener('click', openTimersModal);
+  els.openTimersInlineBtn.addEventListener('click', openTimersModal);
+  els.openTimersResultBtn.addEventListener('click', openTimersModal);
+  els.closeTimersBtn.addEventListener('click', closeTimersModal);
+  els.doneTimersBtn.addEventListener('click', closeTimersModal);
+  els.resetTimersBtn.addEventListener('click', resetAllTimers);
+  els.timersModal.addEventListener('click', (e) => {
+    if (e.target === els.timersModal) closeTimersModal();
+  });
+
+  els.timersList.addEventListener('click', (e) => {
+    const resetBtn = e.target.closest('[data-timer-reset]');
+    if (resetBtn) {
+      const catId = resetBtn.dataset.timerReset;
+      delete state.sectionTimers[catId];
+      saveTimers();
+      renderTimersModal();
+      renderCategoryPills();
+      updateTimerIndicators();
+      return;
+    }
+
+    const setBtn = e.target.closest('[data-timer-set]');
+    if (setBtn) {
+      const target = setBtn.dataset.timerTarget;
+      const val = Number(setBtn.dataset.timerSet);
+      if (target === 'default') setDefaultTimer(val);
+      else setSectionTimer(target, val);
+      return;
+    }
+
+    const deltaBtn = e.target.closest('[data-timer-delta]');
+    if (deltaBtn) {
+      const target = deltaBtn.dataset.timerTarget;
+      const delta = Number(deltaBtn.dataset.timerDelta);
+      if (target === 'default') setDefaultTimer(state.defaultSeconds + delta);
+      else setSectionTimer(target, getEffectiveSectionSeconds(target) + delta);
+    }
   });
 
   els.guessInput.addEventListener('input', () => {
@@ -875,7 +1249,7 @@
     if (state.phase !== 'playing' || state.paused) return;
     if (state.revealedCount >= TOTAL_CLUES) return;
 
-    const nextBoundaryMs = state.revealedCount * SECONDS_PER_CLUE * 1000;
+    const nextBoundaryMs = state.revealedCount * getRoundSecPerClue() * 1000;
     state.elapsedMs = nextBoundaryMs;
     state.revealedCount += 1;
     state.lastFrameTs = performance.now();
@@ -925,6 +1299,12 @@
   });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isTimersModalOpen()) {
+      closeTimersModal();
+      return;
+    }
+    if (isTimersModalOpen()) return;
+
     if (e.key === 'Enter') {
       if (state.phase === 'start') {
         e.preventDefault();
@@ -954,4 +1334,5 @@
   updateSoundButton();
   updatePauseButton();
   updatePoolIndicator();
+  updateTimerIndicators();
 })();
