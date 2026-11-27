@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>GuessASAP — 50 Seconds · 10 Clues</title>
-  <meta name="description" content="A clean, minimalist guessing game that reveals 10 clues about a random famous person in 5-second increments along a 50-second timeline." />
+  <meta name="description" content="Guess the famous person in 50 seconds. 10 progressive clues revealed every 5 seconds across 300+ global, Indian, Kannada, and historical icons." />
   <meta property="og:title" content="GuessASAP — 50 Seconds · 10 Clues" />
-  <meta property="og:description" content="Ten clues. Five seconds each. Guess the famous person before the 50-second line runs out." />
+  <meta property="og:description" content="Ten clues. Five seconds each. 300+ actors, footballers, billionaires, world leaders, history, Indian & Kannada icons." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23d97706'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -112,7 +112,7 @@
             <p class="eyebrow">10 Clues · 5 Seconds Each · 50 Seconds Total</p>
             <h1 class="hero-title">Who is hiding behind the clues?</h1>
             <p class="hero-subtitle">
-              Every 5 seconds, a new piece of information unlocks — starting with gender, age, height, and profession. Guess the famous person before the 50-second line runs out.
+              Every 5 seconds, a new clue unlocks — starting with gender, age, height, and profession. Mix any sections below and guess before the 50-second line runs out.
             </p>
           </div>
 
@@ -141,22 +141,25 @@
             </div>
           </div>
 
-          <!-- Category Pool -->
+          <!-- Multi-Select Sections -->
           <div class="category-section">
-            <span class="section-label">Category Pool</span>
-            <div id="category-pills" class="pill-group" role="group" aria-label="Category filter"></div>
+            <div class="section-label-row">
+              <span class="section-label">Choose Sections (Multi-Select)</span>
+              <span id="selected-summary" class="selected-summary tabular">All · 319 people</span>
+            </div>
+            <div id="category-pills" class="pill-group" role="group" aria-label="Select one or more game sections"></div>
           </div>
 
           <!-- CTA -->
           <div class="cta-row">
-            <button id="start-game-btn" type="button" class="btn-primary btn-lg">
-              <span>Start Random Round</span>
+            <button id="start-game-btn" type="button" class="btn-primary btn-lg cta-start">
+              <span id="start-btn-label">Start Random Round</span>
               <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
                 <polyline points="12 5 19 12 12 19"></polyline>
               </svg>
             </button>
-            <span class="shortcut-hint">
+            <span class="shortcut-hint hide-xs">
               Press <kbd>Enter</kbd> to begin
             </span>
           </div>
@@ -190,6 +193,12 @@
           <!-- 0s to 50s ruler -->
           <div id="timeline-ruler" class="timeline-ruler tabular" aria-hidden="true"></div>
 
+          <!-- Latest Clue Spotlight (always visible on mobile even with keyboard open) -->
+          <div id="latest-spotlight" class="latest-spotlight">
+            <span id="spotlight-tag" class="spotlight-tag tabular">01 · Gender</span>
+            <span id="spotlight-value" class="spotlight-value">Male</span>
+          </div>
+
           <!-- Paused notice -->
           <div id="paused-banner" class="paused-banner hidden">
             <span>Timer paused — clues hidden until resumed.</span>
@@ -204,7 +213,7 @@
               <div class="result-tags">
                 <span id="result-status-label" class="result-status">Solved</span>
                 <span class="sep" aria-hidden="true">·</span>
-                <span id="result-category-label" class="result-meta">Footballer</span>
+                <span id="result-category-label" class="result-meta">Footballers</span>
                 <span class="sep" aria-hidden="true">·</span>
                 <span id="result-time-label" class="result-meta tabular">14.2s</span>
               </div>
@@ -232,23 +241,36 @@
         <div class="dossier-section">
           <div class="dossier-header">
             <span id="dossier-heading" class="section-label">Revealed Information</span>
-            <span id="pool-indicator" class="pool-indicator tabular">All Categories</span>
+            <span id="pool-indicator" class="pool-indicator tabular">All Sections</span>
           </div>
           <div id="clues-grid" class="clues-grid"></div>
         </div>
 
-        <!-- GUESS INPUT DOCK -->
+        <!-- STICKY PHONE-FRIENDLY GUESS DOCK -->
         <div id="guess-dock" class="guess-dock">
           <form id="guess-form" autocomplete="off" class="guess-form">
-            <input
-              id="guess-input"
-              type="text"
-              placeholder="Type your guess (e.g., Albert Einstein, Lionel Messi)..."
-              aria-label="Guess the famous person"
-              spellcheck="false"
-              class="guess-input"
-            />
-            <button id="guess-submit-btn" type="submit" class="btn-primary btn-lg guess-submit">
+            <div class="guess-input-wrap">
+              <input
+                id="guess-input"
+                type="text"
+                inputmode="text"
+                enterkeyhint="go"
+                autocapitalize="words"
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="Type your guess..."
+                aria-label="Guess the famous person"
+                class="guess-input"
+              />
+              <button
+                id="clear-input-btn"
+                type="button"
+                aria-label="Clear guess"
+                class="clear-input-btn hidden"
+              >&times;</button>
+            </div>
+            <button id="guess-submit-btn" type="submit" class="btn-primary guess-submit">
               Guess
             </button>
           </form>
@@ -260,7 +282,7 @@
 
             <div class="quick-actions">
               <button id="skip-clue-btn" type="button" class="btn-ghost btn-xs">
-                Next Clue (+5s)
+                +5s Clue
               </button>
               <button id="give-up-btn" type="button" class="btn-ghost btn-xs">
                 Reveal
@@ -274,18 +296,22 @@
           </div>
         </div>
 
-        <!-- Result footer with quick filter switch -->
+        <!-- Result footer with multi-select section switcher -->
         <div id="result-footer" class="result-footer hidden">
           <div class="result-filter">
-            <span>Filter:</span>
+            <span class="result-filter-label">Sections:</span>
             <div id="inline-category-pills" class="pill-group compact"></div>
           </div>
-          <span class="shortcut-hint">Press <kbd>Enter</kbd> for next random person</span>
+          <span class="shortcut-hint hide-xs">Press <kbd>Enter</kbd> for next random person</span>
         </div>
       </section>
     </main>
   </div>
 
+  <script src="data/global-entertainment.js"></script>
+  <script src="data/football-billionaires.js"></script>
+  <script src="data/leaders-history.js"></script>
+  <script src="data/india-kannada.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

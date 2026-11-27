@@ -2,6 +2,7 @@
   'use strict';
 
   const { CLUE_LABELS, CATEGORIES, PEOPLE } = window.GUESSASAP_DATA;
+  const INDIVIDUAL_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id);
 
   const TOTAL_CLUES = 10;
   const SECONDS_PER_CLUE = 5;
@@ -11,7 +12,8 @@
   // --- STATE ---
   const state = {
     phase: 'start', // 'start' | 'playing' | 'won' | 'lost'
-    category: 'all',
+    // Empty Set means "All" sections are active; otherwise union of selected section IDs
+    selectedCategories: new Set(),
     deck: [],
     lastPersonName: null,
     currentPerson: null,
@@ -38,6 +40,16 @@
       const savedSound = localStorage.getItem('guessasap_sound');
       if (savedSound === 'off') state.soundEnabled = false;
 
+      const savedCats = JSON.parse(localStorage.getItem('guessasap_sections') || '[]');
+      if (Array.isArray(savedCats)) {
+        savedCats.forEach((c) => {
+          if (INDIVIDUAL_CATEGORIES.includes(c)) state.selectedCategories.add(c);
+        });
+        if (state.selectedCategories.size === INDIVIDUAL_CATEGORIES.length) {
+          state.selectedCategories.clear();
+        }
+      }
+
       const savedTheme = localStorage.getItem('guessasap_theme');
       if (savedTheme === 'dark' || savedTheme === 'light') {
         state.theme = savedTheme;
@@ -50,6 +62,12 @@
       }
     }
     applyTheme();
+  }
+
+  function saveSelectedSections() {
+    try {
+      localStorage.setItem('guessasap_sections', JSON.stringify([...state.selectedCategories]));
+    } catch (_) {}
   }
 
   function saveBestScore() {
@@ -160,7 +178,7 @@
     const guess = normalize(rawInput);
     if (!guess) return 'empty';
 
-    const targets = [normalize(person.name), ...person.aliases.map(normalize)];
+    const targets = [normalize(person.name), ...(person.aliases || []).map(normalize)];
 
     for (const t of targets) {
       if (guess === t) return 'correct';
@@ -188,10 +206,46 @@
     return 'wrong';
   }
 
-  // --- SHUFFLE-BAG RANDOMIZER ---
+  // --- MULTI-SELECT POOL & SHUFFLE BAG ---
+  function personInCategory(person, catId) {
+    if (catId === 'all') return true;
+    const cats = person.categories || [person.category];
+    return cats.includes(catId);
+  }
+
   function getFilteredPool() {
-    if (state.category === 'all') return PEOPLE;
-    return PEOPLE.filter((p) => p.category === state.category);
+    if (state.selectedCategories.size === 0) return PEOPLE;
+    return PEOPLE.filter((p) => {
+      const cats = p.categories || [p.category];
+      return cats.some((c) => state.selectedCategories.has(c));
+    });
+  }
+
+  function getSelectionLabel() {
+    if (state.selectedCategories.size === 0) return 'All Sections';
+    const names = CATEGORIES.filter((c) => state.selectedCategories.has(c.id)).map((c) => c.label);
+    if (names.length <= 2) return names.join(' + ');
+    return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+  }
+
+  function toggleCategory(catId) {
+    if (catId === 'all') {
+      state.selectedCategories.clear();
+    } else {
+      if (state.selectedCategories.has(catId)) {
+        state.selectedCategories.delete(catId);
+      } else {
+        state.selectedCategories.add(catId);
+      }
+      // If all individual sections are selected, normalize back to "All"
+      if (state.selectedCategories.size === INDIVIDUAL_CATEGORIES.length) {
+        state.selectedCategories.clear();
+      }
+    }
+    state.deck = [];
+    saveSelectedSections();
+    renderCategoryPills();
+    updatePoolIndicator();
   }
 
   function refillDeck() {
@@ -233,7 +287,9 @@
     gameView: document.getElementById('game-view'),
     categoryPills: document.getElementById('category-pills'),
     inlineCategoryPills: document.getElementById('inline-category-pills'),
+    selectedSummary: document.getElementById('selected-summary'),
     startGameBtn: document.getElementById('start-game-btn'),
+    startBtnLabel: document.getElementById('start-btn-label'),
 
     clueCounterBadge: document.getElementById('clue-counter-badge'),
     activeClueName: document.getElementById('active-clue-name'),
@@ -242,6 +298,9 @@
     timelineSegments: document.getElementById('timeline-segments'),
     timelinePlayhead: document.getElementById('timeline-playhead'),
     timelineRuler: document.getElementById('timeline-ruler'),
+    latestSpotlight: document.getElementById('latest-spotlight'),
+    spotlightTag: document.getElementById('spotlight-tag'),
+    spotlightValue: document.getElementById('spotlight-value'),
     pausedBanner: document.getElementById('paused-banner'),
     resumeInlineBtn: document.getElementById('resume-inline-btn'),
 
@@ -262,6 +321,7 @@
     guessDock: document.getElementById('guess-dock'),
     guessForm: document.getElementById('guess-form'),
     guessInput: document.getElementById('guess-input'),
+    clearInputBtn: document.getElementById('clear-input-btn'),
     guessSubmitBtn: document.getElementById('guess-submit-btn'),
     feedbackMessage: document.getElementById('feedback-message'),
     skipClueBtn: document.getElementById('skip-clue-btn'),
@@ -286,7 +346,6 @@
       seg.className = 'timeline-seg';
       seg.title = `Clue ${i + 1}: ${CLUE_LABELS[i]} (${i * 5}s – ${(i + 1) * 5}s)`;
 
-      // Subtle 1-second sub-ticks inside each 5s block
       for (let tick = 1; tick < SECONDS_PER_CLUE; tick++) {
         const tMark = document.createElement('span');
         tMark.className = 'timeline-seg-tick';
@@ -302,7 +361,6 @@
       segmentWrapEls.push(seg);
       segmentFillEls.push(fill);
 
-      // Ruler cell
       const rCell = document.createElement('div');
       rCell.className = 'ruler-cell';
       const startSec = i * SECONDS_PER_CLUE;
@@ -321,34 +379,38 @@
     }
   }
 
-  // --- CATEGORY PILLS ---
+  // --- MULTI-SELECT CATEGORY PILLS ---
   function renderCategoryPills() {
+    const isAllSelected = state.selectedCategories.size === 0;
+
     const renderInto = (container, compact) => {
       container.innerHTML = '';
       CATEGORIES.forEach((cat) => {
         const count =
           cat.id === 'all'
             ? PEOPLE.length
-            : PEOPLE.filter((p) => p.category === cat.id).length;
+            : PEOPLE.filter((p) => personInCategory(p, cat.id)).length;
+
+        const isSelected =
+          cat.id === 'all' ? isAllSelected : state.selectedCategories.has(cat.id);
 
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.setAttribute('aria-pressed', String(isSelected));
         btn.className = [
           'pill',
           compact ? 'compact' : '',
-          state.category === cat.id ? 'selected' : ''
+          isSelected ? 'selected' : ''
         ]
           .filter(Boolean)
           .join(' ');
-        btn.textContent = compact ? cat.label : `${cat.label} (${count})`;
-        btn.addEventListener('click', () => {
-          if (state.category !== cat.id) {
-            state.category = cat.id;
-            state.deck = [];
-            renderCategoryPills();
-            updatePoolIndicator();
-          }
-        });
+
+        const check = isSelected && cat.id !== 'all' ? '✓ ' : '';
+        btn.innerHTML = compact
+          ? `<span>${check}${cat.label}</span>`
+          : `<span>${check}${cat.label}</span><span class="pill-count">${count}</span>`;
+
+        btn.addEventListener('click', () => toggleCategory(cat.id));
         container.appendChild(btn);
       });
     };
@@ -358,9 +420,11 @@
   }
 
   function updatePoolIndicator() {
-    const catObj = CATEGORIES.find((c) => c.id === state.category);
     const count = getFilteredPool().length;
-    els.poolIndicator.textContent = `${catObj ? catObj.label : 'All Categories'} · ${count} people`;
+    const label = getSelectionLabel();
+    els.poolIndicator.textContent = `${label} · ${count} people`;
+    els.selectedSummary.textContent = `${label} · ${count} people`;
+    els.startBtnLabel.textContent = `Start Round · ${count} people`;
   }
 
   function updateHeaderStats() {
@@ -389,7 +453,7 @@
     }
   }
 
-  // --- CLUE CARDS ---
+  // --- CLUE CARDS & LATEST SPOTLIGHT ---
   const clueCardEls = [];
 
   function buildClueSlots() {
@@ -436,11 +500,30 @@
     }
   }
 
+  function updateSpotlight(animate = false) {
+    const person = state.currentPerson;
+    const isPlaying = state.phase === 'playing';
+    els.latestSpotlight.classList.toggle('hidden', !isPlaying || state.paused || !person);
+    if (!isPlaying || state.paused || !person) return;
+
+    const idx = Math.max(0, state.revealedCount - 1);
+    els.spotlightTag.textContent = `${String(idx + 1).padStart(2, '0')} · ${CLUE_LABELS[idx]}`;
+    els.spotlightValue.textContent = person.clues[idx];
+
+    if (animate) {
+      els.latestSpotlight.classList.remove('clue-reveal');
+      void els.latestSpotlight.offsetWidth;
+      els.latestSpotlight.classList.add('clue-reveal');
+    }
+  }
+
   function renderClueStates(newlyUnlockedIndex = -1) {
     const person = state.currentPerson;
     if (!person) return;
     const isFinished = state.phase === 'won' || state.phase === 'lost';
     const isPaused = state.phase === 'playing' && state.paused;
+
+    updateSpotlight(newlyUnlockedIndex >= 0);
 
     for (let i = 0; i < TOTAL_CLUES; i++) {
       const slot = clueCardEls[i];
@@ -540,7 +623,7 @@
         const remainingInSeg = Math.max(0, nextBoundarySec - elapsedSec);
         els.segmentCountdown.textContent =
           shownClueNum < TOTAL_CLUES
-            ? `Next clue in ${remainingInSeg.toFixed(1)}s`
+            ? `Next in ${remainingInSeg.toFixed(1)}s`
             : `Final ${remainingInSeg.toFixed(1)}s`;
       }
     } else if (state.phase === 'won') {
@@ -603,6 +686,10 @@
   }
 
   // --- ROUND LIFECYCLE ---
+  function isTouchDevice() {
+    return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  }
+
   function startRound() {
     stopLoop();
     state.currentPerson = drawRandomPerson();
@@ -619,9 +706,10 @@
     els.guessDock.classList.remove('hidden');
     els.attemptsRow.classList.add('hidden');
     els.attemptsList.innerHTML = '';
-    els.dossierHeading.textContent = 'Revealed Information';
+    els.dossierHeading.textContent = 'All 10 Clues';
 
     els.guessInput.value = '';
+    els.clearInputBtn.classList.add('hidden');
     els.guessInput.disabled = false;
     els.guessSubmitBtn.disabled = false;
     setFeedback('Guess anytime — earlier answers earn more points.', 'muted');
@@ -632,14 +720,18 @@
     updatePauseButton();
     updatePoolIndicator();
 
+    window.scrollTo({ top: 0, behavior: 'instant' });
     sfxUnlock();
 
     state.lastFrameTs = performance.now();
     state.rafId = requestAnimationFrame(tick);
 
-    setTimeout(() => {
-      els.guessInput.focus();
-    }, 40);
+    // Auto-focus on desktop; on phones let user see Clue 1 & timeline cleanly without forcing keyboard pop-up immediately
+    if (!isTouchDevice()) {
+      setTimeout(() => {
+        els.guessInput.focus();
+      }, 40);
+    }
   }
 
   function finishRound(won, reason) {
@@ -655,6 +747,11 @@
 
     const person = state.currentPerson;
     const elapsedSec = state.elapsedMs / 1000;
+
+    // Dismiss mobile keyboard smoothly on round end so reveal card is fully visible
+    if (document.activeElement === els.guessInput) {
+      els.guessInput.blur();
+    }
 
     let earnedPoints = 0;
     if (won) {
@@ -685,7 +782,8 @@
       : "Time's Up";
     els.resultStatusLabel.style.color = won ? 'var(--success)' : 'var(--error)';
 
-    els.resultCategoryLabel.textContent = person.category;
+    const catsLabel = (person.categories || [person.category]).join(' · ');
+    els.resultCategoryLabel.textContent = catsLabel;
     els.resultTimeLabel.textContent = `${elapsedSec.toFixed(1)}s · Clue ${state.revealedCount} of ${TOTAL_CLUES}`;
     els.resultName.textContent = person.name;
     els.resultSummary.textContent = person.summary;
@@ -701,6 +799,7 @@
     els.dossierHeading.textContent = 'Full 10-Clue Dossier';
     els.guessDock.classList.add('hidden');
     els.resultFooter.classList.remove('hidden');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function setFeedback(text, tone = 'muted') {
@@ -732,6 +831,16 @@
     updatePauseButton();
   });
 
+  els.guessInput.addEventListener('input', () => {
+    els.clearInputBtn.classList.toggle('hidden', !els.guessInput.value.length);
+  });
+
+  els.clearInputBtn.addEventListener('click', () => {
+    els.guessInput.value = '';
+    els.clearInputBtn.classList.add('hidden');
+    els.guessInput.focus();
+  });
+
   els.guessForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (state.phase !== 'playing' || state.paused) return;
@@ -748,6 +857,7 @@
     sfxWrong();
     addAttemptPill(raw);
     els.guessInput.value = '';
+    els.clearInputBtn.classList.add('hidden');
     els.guessInput.focus();
 
     els.guessInput.classList.remove('shake');
@@ -755,9 +865,9 @@
     els.guessInput.classList.add('shake');
 
     if (verdict === 'close') {
-      setFeedback('Very close — try the full name or double-check spelling.', 'warn');
+      setFeedback('Very close — try the full name or check spelling.', 'warn');
     } else {
-      setFeedback(`Not "${raw}" — wait for the next clue or try again.`, 'error');
+      setFeedback(`Not "${raw}" — keep going!`, 'error');
     }
   });
 
@@ -773,7 +883,6 @@
     renderClueStates(state.revealedCount - 1);
     renderTimelineVisuals();
     sfxUnlock();
-    els.guessInput.focus();
   });
 
   els.giveUpBtn.addEventListener('click', () => {
@@ -790,7 +899,7 @@
     updatePauseButton();
     renderClueStates(-1);
     renderTimelineVisuals();
-    if (!state.paused) {
+    if (!state.paused && !isTouchDevice()) {
       els.guessInput.focus();
     }
   }
