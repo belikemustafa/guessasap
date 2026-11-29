@@ -157,11 +157,22 @@
             </div>
           </div>
 
+          <!-- Difficulty Mode (Easy / Hard / All) -->
+          <div class="difficulty-section">
+            <div class="section-label-row">
+              <span class="section-label">Difficulty</span>
+              <span id="difficulty-hint" class="difficulty-hint">All · Famous &amp; lesser-known</span>
+            </div>
+            <div id="difficulty-pills" class="difficulty-switch" role="group" aria-label="Choose difficulty mode">
+              <!-- Populated by app.js -->
+            </div>
+          </div>
+
           <!-- Multi-Select Sections -->
           <div class="category-section">
             <div class="section-label-row">
               <span class="section-label">Choose Sections (Multi-Select)</span>
-              <span id="selected-summary" class="selected-summary tabular">All · 319 people</span>
+              <span id="selected-summary" class="selected-summary tabular">All · 700 people</span>
             </div>
             <div id="category-pills" class="pill-group" role="group" aria-label="Select one or more game sections"></div>
             <div class="section-tools-row">
@@ -171,7 +182,7 @@
                   <path d="M12 9v4l2.5 1.5"></path>
                   <path d="M9 2h6"></path>
                 </svg>
-                <span id="inline-timers-label">Customize time limit per section (Default: 50s)</span>
+                <span id="inline-timers-label">Customize timers by section or per clue (Default: 50s)</span>
               </button>
             </div>
           </div>
@@ -329,13 +340,14 @@
           </div>
         </div>
 
-        <!-- Result footer with multi-select section switcher -->
+        <!-- Result footer with difficulty & multi-select section switcher -->
         <div id="result-footer" class="result-footer hidden">
           <div class="result-filter">
             <div class="result-filter-head">
-              <span class="result-filter-label">Sections:</span>
+              <span class="result-filter-label">Difficulty &amp; Sections:</span>
               <button id="open-timers-result-btn" type="button" class="inline-link">⏱ Edit Timers</button>
             </div>
+            <div id="inline-difficulty-pills" class="pill-group compact"></div>
             <div id="inline-category-pills" class="pill-group compact"></div>
           </div>
           <span class="shortcut-hint hide-xs">Press <kbd>Enter</kbd> for next random person</span>
@@ -382,6 +394,11 @@
   <script src="data/football-billionaires.js"></script>
   <script src="data/leaders-history.js"></script>
   <script src="data/india-kannada.js"></script>
+  <script src="data/youtubers.js"></script>
+  <script src="data/expansion-actors-celebs.js"></script>
+  <script src="data/expansion-football-billionaires.js"></script>
+  <script src="data/expansion-leaders-history.js"></script>
+  <script src="data/expansion-india-kannada.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

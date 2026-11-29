@@ -1793,5 +1793,82 @@ kbd {
   }
 }
 
+/* ==========================================================================
+   Difficulty Mode Switch (All / Easy / Hard)
+   ========================================================================== */
+
+.difficulty-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.difficulty-hint {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.difficulty-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.diff-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.diff-btn:hover {
+  color: var(--fg);
+}
+
+.diff-btn.selected {
+  background-color: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
+}
+
+.diff-btn[data-diff='easy'].selected {
+  border-color: var(--success-border);
+  background-color: var(--success-soft);
+  color: var(--success);
+}
+
+.diff-btn[data-diff='hard'].selected {
+  border-color: var(--accent-border);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.diff-btn-label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.diff-btn-sub {
+  font-size: 11px;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+
 
 

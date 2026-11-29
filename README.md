@@ -1,21 +1,27 @@
 # GuessASAP
 
-A clean, minimalist, mobile-friendly guessing game that reveals **10 clues** about a random famous person in **5-second increments** along a live **50-second timeline**.
+A clean, minimalist, mobile-first guessing game that reveals **10 clues** about a random person along a live **50-second timeline** (fully customizable by section or per individual clue).
 
 ## What's Inside
 
-- **319 curated personalities** across **8 multi-selectable sections**:
-  - **Actors** (Hollywood & global cinema)
-  - **Footballers** (global legends & current stars)
+- **700 curated personalities** across **9 multi-selectable sections**:
+  - **Actors** (Hollywood & global cinema + acclaimed character actors & directors)
+  - **Footballers** (global legends, modern stars & iconic managers)
+  - **YouTubers** (global, science, tech, gaming, Indian & Kannada creators)
   - **Billionaires** (tech founders, investors & industrialists)
-  - **World Leaders** (famous U.S. Presidents, Prime Ministers, monarchs & politicians)
-  - **History** (scientists, inventors, philosophers, artists & conquerors)
-  - **Celebrities** (music, sports & cultural icons)
-  - **Indian** (cinema, cricket, leaders, history, science & business)
-  - **Kannada** (Sandalwood legends, literature, history, sports, music & Karnataka icons)
-- **Mix & Match Multi-Select**: Combine any sections (e.g., `Kannada` + `Indian` + `World Leaders`) for a custom no-repeat shuffle deck.
-- **50-Second Segmented Line**: 10 × 5-second blocks with 1-second sub-ticks, a smooth 60fps playhead, and a live **Latest Clue Spotlight**.
-- **Built for Phones**: Sticky bottom guess bar above the mobile keyboard, `16px` input font (prevents iOS Safari zoom), `enterkeyhint="go"`, quick clear `×` button, large touch targets, and forgiving typo/accent-tolerant matching.
+  - **World Leaders** (U.S. Presidents, Prime Ministers, monarchs & politicians)
+  - **History** (scientists, inventors, philosophers, artists, writers & conquerors)
+  - **Celebrities** (musicians, sports icons & cultural figures)
+  - **Indian** (cinema, cricket, leaders, history, science, business & creators)
+  - **Kannada** (Sandalwood legends, literature, history, sports, music & creators)
+- **Easy & Hard Mode**:
+  - **Easy** — Household-name superstars and global icons
+  - **Hard** — Deeper cuts, cult figures, niche creators, and lesser-known historical/regional icons (`+100` bonus points)
+  - **All** — Full 700-person mix
+- **Custom Time Limits**:
+  - **By Section**: Set a custom total timer (`20s`–`150s`) for any section.
+  - **By Clue (1–10)**: Set exact seconds (`1s`–`20s`) for each individual clue with proportional timeline segments and pacing presets.
+- **Built for Phones**: Visual-viewport locked 3-zone mobile layout keeps the **timer**, **scrollable newest-first clues**, and **typing bar** simultaneously visible right above the phone keyboard.
 
 ## Running Locally
 

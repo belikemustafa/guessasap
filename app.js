@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const { CLUE_LABELS, CATEGORIES, PEOPLE } = window.GUESSASAP_DATA;
+  const { CLUE_LABELS, CATEGORIES, DIFFICULTIES, PEOPLE } = window.GUESSASAP_DATA;
   const INDIVIDUAL_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id);
 
   const TOTAL_CLUES = 10;
@@ -29,6 +29,7 @@
   // --- STATE ---
   const state = {
     phase: 'start', // 'start' | 'playing' | 'won' | 'lost'
+    difficulty: 'all', // 'all' | 'easy' | 'hard'
     selectedCategories: new Set(),
     // Timer settings
     defaultSeconds: DEFAULT_TOTAL_SECONDS,
@@ -185,6 +186,11 @@
       const savedSound = localStorage.getItem('guessasap_sound');
       if (savedSound === 'off') state.soundEnabled = false;
 
+      const savedDiff = localStorage.getItem('guessasap_difficulty');
+      if (savedDiff === 'all' || savedDiff === 'easy' || savedDiff === 'hard') {
+        state.difficulty = savedDiff;
+      }
+
       const savedCats = JSON.parse(localStorage.getItem('guessasap_sections') || '[]');
       if (Array.isArray(savedCats)) {
         savedCats.forEach((c) => {
@@ -233,6 +239,12 @@
   function saveSelectedSections() {
     try {
       localStorage.setItem('guessasap_sections', JSON.stringify([...state.selectedCategories]));
+    } catch (_) {}
+  }
+
+  function saveDifficulty() {
+    try {
+      localStorage.setItem('guessasap_difficulty', state.difficulty);
     } catch (_) {}
   }
 
@@ -386,14 +398,19 @@
     return 'wrong';
   }
 
-  // --- MULTI-SELECT POOL & SHUFFLE BAG ---
+  // --- DIFFICULTY + MULTI-SELECT POOL & SHUFFLE BAG ---
   function personInCategory(person, catId) {
     if (catId === 'all') return true;
     const cats = person.categories || [person.category];
     return cats.includes(catId);
   }
 
-  function getFilteredPool() {
+  function matchesDifficulty(person, diffId = state.difficulty) {
+    if (diffId === 'all') return true;
+    return person.difficulty === diffId;
+  }
+
+  function getSectionFilteredPool() {
     if (state.selectedCategories.size === 0) return PEOPLE;
     return PEOPLE.filter((p) => {
       const cats = p.categories || [p.category];
@@ -401,11 +418,26 @@
     });
   }
 
+  function getFilteredPool() {
+    return getSectionFilteredPool().filter((p) => matchesDifficulty(p, state.difficulty));
+  }
+
   function getSelectionLabel() {
     if (state.selectedCategories.size === 0) return 'All Sections';
     const names = CATEGORIES.filter((c) => state.selectedCategories.has(c.id)).map((c) => c.label);
     if (names.length <= 2) return names.join(' + ');
     return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+  }
+
+  function setDifficulty(diffId) {
+    if (diffId !== 'all' && diffId !== 'easy' && diffId !== 'hard') return;
+    if (state.difficulty === diffId) return;
+    state.difficulty = diffId;
+    state.deck = [];
+    saveDifficulty();
+    renderDifficultyPills();
+    renderCategoryPills();
+    updatePoolIndicator();
   }
 
   function toggleCategory(catId) {
@@ -423,6 +455,7 @@
     }
     state.deck = [];
     saveSelectedSections();
+    renderDifficultyPills();
     renderCategoryPills();
     updatePoolIndicator();
     updateTimerIndicators();
@@ -473,6 +506,9 @@
     previewBars: document.getElementById('preview-bars'),
     previewMid: document.getElementById('preview-mid'),
     previewEnd: document.getElementById('preview-end'),
+    difficultyPills: document.getElementById('difficulty-pills'),
+    difficultyHint: document.getElementById('difficulty-hint'),
+    inlineDifficultyPills: document.getElementById('inline-difficulty-pills'),
     categoryPills: document.getElementById('category-pills'),
     inlineCategoryPills: document.getElementById('inline-category-pills'),
     selectedSummary: document.getElementById('selected-summary'),
@@ -913,7 +949,39 @@
     }
   }
 
-  // --- MULTI-SELECT CATEGORY PILLS ---
+  // --- DIFFICULTY SWITCH & MULTI-SELECT CATEGORY PILLS ---
+  function renderDifficultyPills() {
+    const sectionPool = getSectionFilteredPool();
+    const activeObj = DIFFICULTIES.find((d) => d.id === state.difficulty) || DIFFICULTIES[0];
+    els.difficultyHint.textContent = `${activeObj.label} · ${activeObj.hint}`;
+
+    els.difficultyPills.innerHTML = '';
+    DIFFICULTIES.forEach((d) => {
+      const count = sectionPool.filter((p) => matchesDifficulty(p, d.id)).length;
+      const isSelected = state.difficulty === d.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.diff = d.id;
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.className = `diff-btn ${isSelected ? 'selected' : ''}`;
+      btn.innerHTML = `<span class="diff-btn-label">${d.label}</span><span class="diff-btn-sub">${count}</span>`;
+      btn.addEventListener('click', () => setDifficulty(d.id));
+      els.difficultyPills.appendChild(btn);
+    });
+
+    els.inlineDifficultyPills.innerHTML = '';
+    DIFFICULTIES.forEach((d) => {
+      const isSelected = state.difficulty === d.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.className = `pill compact ${isSelected ? 'selected' : ''}`;
+      btn.textContent = d.id === 'all' ? 'All Modes' : d.label;
+      btn.addEventListener('click', () => setDifficulty(d.id));
+      els.inlineDifficultyPills.appendChild(btn);
+    });
+  }
+
   function renderCategoryPills() {
     const isAllSelected = state.selectedCategories.size === 0;
 
@@ -922,8 +990,8 @@
       CATEGORIES.forEach((cat) => {
         const count =
           cat.id === 'all'
-            ? PEOPLE.length
-            : PEOPLE.filter((p) => personInCategory(p, cat.id)).length;
+            ? PEOPLE.filter((p) => matchesDifficulty(p, state.difficulty)).length
+            : PEOPLE.filter((p) => personInCategory(p, cat.id) && matchesDifficulty(p, state.difficulty)).length;
 
         const isSelected =
           cat.id === 'all' ? isAllSelected : state.selectedCategories.has(cat.id);
@@ -963,9 +1031,17 @@
   function updatePoolIndicator() {
     const count = getFilteredPool().length;
     const label = getSelectionLabel();
-    els.poolIndicator.textContent = `${label} · ${count} people`;
-    els.selectedSummary.textContent = `${label} · ${count} people`;
-    els.startBtnLabel.textContent = `Start Round · ${count} people`;
+    const diffTag =
+      state.difficulty === 'easy'
+        ? 'Easy · '
+        : state.difficulty === 'hard'
+        ? 'Hard · '
+        : '';
+    els.poolIndicator.textContent = `${diffTag}${label} · ${count} people`;
+    els.selectedSummary.textContent = `${diffTag}${label} · ${count} people`;
+    els.startBtnLabel.textContent =
+      count > 0 ? `Start Round · ${count} people` : 'No matches — pick another section';
+    els.startGameBtn.disabled = count === 0;
   }
 
   function updateHeaderStats() {
@@ -1396,10 +1472,12 @@
     setMobilePlayLock(false);
 
     let earnedPoints = 0;
+    const isHardPerson = person.difficulty === 'hard';
     if (won) {
       const baseCluePoints = (TOTAL_CLUES - state.revealedCount + 1) * 100;
       const speedBonus = totalSec > 0 ? Math.round(((totalSec - elapsedSec) / totalSec) * 50) : 0;
-      earnedPoints = baseCluePoints + speedBonus;
+      const hardBonus = isHardPerson ? 100 : 0;
+      earnedPoints = baseCluePoints + speedBonus + hardBonus;
       state.score += earnedPoints;
       state.streak += 1;
       saveBestScore();
@@ -1424,15 +1502,18 @@
       : "Time's Up";
     els.resultStatusLabel.style.color = won ? 'var(--success)' : 'var(--error)';
 
+    const diffLabel = isHardPerson ? 'Hard' : 'Easy';
     const catsLabel = (person.categories || [person.category]).join(' · ');
-    els.resultCategoryLabel.textContent = catsLabel;
+    els.resultCategoryLabel.textContent = `${diffLabel} · ${catsLabel}`;
     els.resultTimeLabel.textContent = `${elapsedSec.toFixed(1)}s / ${formatSec(totalSec)}s · Clue ${state.revealedCount} of ${TOTAL_CLUES}`;
     els.resultName.textContent = person.name;
     els.resultSummary.textContent = person.summary;
 
     if (won) {
       els.resultPoints.textContent = `+${earnedPoints} pts`;
-      els.resultPointsSub.textContent = `Streak: ${state.streak}`;
+      els.resultPointsSub.textContent = isHardPerson
+        ? `Streak: ${state.streak} (+100 Hard)`
+        : `Streak: ${state.streak}`;
     } else {
       els.resultPoints.textContent = '0 pts';
       els.resultPointsSub.textContent = 'Streak reset';
@@ -1690,6 +1771,7 @@
   syncVisualViewport();
   loadPreferences();
   buildTimelineDOM();
+  renderDifficultyPills();
   renderCategoryPills();
   updateHeaderStats();
   updateSoundButton();
