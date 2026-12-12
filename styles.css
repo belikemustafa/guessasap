@@ -86,6 +86,9 @@ body {
   margin: 0;
   padding: 0;
   -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -127,7 +130,8 @@ body {
 /* Layout Shell */
 .app-shell {
   min-height: 100vh;
-  min-height: 100dvh;
+  min-height: 100svh;
+  min-height: var(--stable-vh, 100svh);
   display: flex;
   flex-direction: column;
 }
@@ -141,12 +145,13 @@ body {
   position: sticky;
   top: 0;
   z-index: 30;
+  padding-top: env(safe-area-inset-top);
 }
 
 .header-inner {
   max-width: 820px;
   margin: 0 auto;
-  padding: 0 18px;
+  padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
   height: 54px;
   display: flex;
   align-items: center;
@@ -226,11 +231,28 @@ body {
   gap: 6px;
 }
 
-/* Buttons */
-button {
-  font-family: inherit;
+/* Interactive Touch & Tap Polish */
+button,
+a,
+input,
+textarea,
+select,
+[role='button'] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* Prevent iOS Safari auto-zoom on form control focus */
+@media (max-width: 768px), (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 
 .btn-primary {
@@ -299,6 +321,7 @@ button {
 }
 
 .btn-compact {
+  position: relative;
   height: 34px;
   padding: 0 10px;
 }
@@ -391,6 +414,8 @@ button {
 .preview-bottom {
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   font-size: 12px;
   color: var(--fg-muted);
 }
@@ -432,7 +457,8 @@ button {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .section-label {
@@ -562,7 +588,9 @@ kbd {
 .timeline-meta-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
   font-size: 12px;
 }
 
@@ -649,10 +677,11 @@ kbd {
 
 .timeline-ruler {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   font-size: 12px;
   color: var(--fg-muted);
   user-select: none;
+  overflow: hidden;
 }
 
 .ruler-cell {
@@ -684,6 +713,7 @@ kbd {
   font-weight: 600;
   line-height: 1.35;
   color: var(--fg);
+  overflow-wrap: break-word;
 }
 
 .paused-banner {
@@ -766,6 +796,7 @@ kbd {
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--fg);
+  overflow-wrap: break-word;
 }
 
 .result-summary {
@@ -773,6 +804,7 @@ kbd {
   font-size: 14px;
   line-height: 1.55;
   color: var(--fg-muted);
+  overflow-wrap: break-word;
 }
 
 .result-side {
@@ -907,6 +939,7 @@ kbd {
   font-size: 14px;
   line-height: 1.4;
   color: var(--fg-muted);
+  overflow-wrap: break-word;
 }
 
 .clue-value.is-revealed {
@@ -1011,7 +1044,8 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   min-height: 32px;
 }
 
@@ -1020,6 +1054,7 @@ kbd {
   line-height: 1.35;
   color: var(--fg-muted);
   min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .feedback-message.is-warn {
@@ -1139,12 +1174,56 @@ kbd {
 /* Mobile Phone Polish (< 640px) */
 @media (max-width: 640px) {
   .header-inner {
-    padding: 0 14px;
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
     height: 50px;
+    gap: 6px;
+  }
+
+  .brand-btn {
+    gap: 7px;
+    flex-shrink: 0;
+  }
+
+  .brand-dot {
+    width: 9px;
+    height: 9px;
+  }
+
+  .brand-name {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+  }
+
+  .header-right {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .stats-bar {
+    gap: 8px;
+    font-size: 11px;
+  }
+
+  .header-actions {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .header-actions .btn-compact,
+  .header-actions .btn-icon {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .header-actions .timers-dot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
   }
 
   .main-stage {
-    padding: 14px 14px 20px;
+    padding: 12px max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
 
   .stat-best,
@@ -1157,9 +1236,16 @@ kbd {
     width: 100%;
   }
 
+  .inline-timer-btn {
+    width: 100%;
+    min-height: 40px;
+    text-align: left;
+    justify-content: flex-start;
+  }
+
   .timeline-card {
-    padding: 13px 14px;
-    gap: 9px;
+    padding: 11px 12px;
+    gap: 8px;
   }
 
   .timeline-segments {
@@ -1168,6 +1254,10 @@ kbd {
 
   .timeline-seg {
     height: 10px;
+  }
+
+  .timeline-ruler {
+    font-size: 11px;
   }
 
   .clues-grid {
@@ -1187,26 +1277,76 @@ kbd {
   .result-side {
     width: 100%;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
   }
 
   .result-score-box {
     text-align: left;
   }
 
-  .guess-dock {
-    margin: auto -14px -20px;
-    padding: 10px 14px max(12px, env(safe-area-inset-bottom));
-  }
-
-  .guess-submit {
-    padding: 0 16px;
-  }
-
   .pill {
     min-height: 40px;
     padding: 8px 13px;
+    max-width: 100%;
+  }
+
+  .pill.compact {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .inline-link {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .header-inner {
+    padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+    gap: 5px;
+  }
+
+  .brand-name {
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+  }
+
+  .header-divider {
+    display: none;
+  }
+
+  .stats-bar {
+    gap: 8px;
+  }
+
+  .stat-item {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    line-height: 1.15;
+  }
+
+  .stat-label {
+    font-size: 10px;
+  }
+
+  .stat-value {
+    font-size: 12px;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .header-actions .btn-compact,
+  .header-actions .btn-icon {
+    width: 34px;
+    height: 34px;
   }
 }
 
@@ -1300,6 +1440,7 @@ kbd {
   align-items: center;
   justify-content: center;
   padding: 18px;
+  overscroll-behavior: none;
 }
 
 .modal-sheet {
@@ -1352,6 +1493,8 @@ kbd {
 .timers-list {
   flex: 1;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 12px 20px;
   display: flex;
   flex-direction: column;
@@ -1381,7 +1524,8 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .timer-row-name-wrap {
@@ -1526,7 +1670,9 @@ kbd {
 
   .modal-sheet {
     max-width: 100%;
-    max-height: 88dvh;
+    max-height: 88vh;
+    max-height: 88svh;
+    max-height: calc(var(--stable-vh, 100svh) * 0.88);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     border-bottom: none;
   }
@@ -1539,18 +1685,24 @@ kbd {
     padding: 10px 16px 12px;
   }
 
+  .modal-header .btn-icon {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+
   .timers-list {
     padding: 10px 16px;
   }
 
   .timer-preset-btn {
-    min-height: 34px;
+    min-height: 36px;
     padding: 5px 11px;
   }
 
   .stepper-btn {
-    width: 36px;
-    height: 34px;
+    width: 38px;
+    height: 36px;
   }
 
   .modal-footer {
@@ -1638,7 +1790,7 @@ kbd {
 }
 
 /* ==========================================================================
-   Mobile Keyboard-Proof Gameplay Layout (Timer + Clues + Input Always Visible)
+   Mobile Keyboard-Stable Gameplay Layout (No Viewport Resize or Scroll Jump)
    ========================================================================== */
 
 .icon-xs {
@@ -1649,8 +1801,8 @@ kbd {
 
 .mobile-inline-pause {
   display: none;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   margin-left: 2px;
   border-radius: 6px;
@@ -1663,133 +1815,108 @@ kbd {
 }
 
 @media (max-width: 640px) {
-  html.mobile-play-lock,
-  body.mobile-play-lock {
-    overflow: hidden;
-    overscroll-behavior: none;
-    height: 100%;
+  .game-view {
+    gap: 10px;
   }
 
-  body.mobile-play-lock .app-shell {
-    position: fixed;
-    left: 0;
-    right: 0;
-    top: var(--vv-top, 0px);
-    height: var(--vv-height, 100dvh);
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  body.mobile-play-lock .site-header {
-    position: relative;
-    flex-shrink: 0;
-  }
-
-  body.mobile-play-lock .main-stage {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    padding: 8px 12px 0;
-  }
-
-  body.mobile-play-lock .game-view {
-    flex: 1;
-    min-height: 0;
-    gap: 8px;
-    overflow: hidden;
-  }
-
-  /* 1. Top Fixed Zone: Compact 50s Timeline — NEVER scrolls away */
-  body.mobile-play-lock .timeline-card {
-    flex-shrink: 0;
-    padding: 10px 12px;
-    gap: 6px;
+  .game-view .timeline-card {
+    order: 1;
     border-radius: var(--radius-md);
   }
 
-  /* Latest clue is already pinned at top of the clue list below — avoid duplication */
-  body.mobile-play-lock .latest-spotlight {
+  .game-view .result-card {
+    order: 2;
+  }
+
+  /* Keep the guess input in the upper third of the screen right below the timeline
+     so opening/closing the virtual keyboard causes zero layout jump or coverage */
+  .game-view .guess-dock {
+    order: 2;
+    position: static;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: var(--shadow-sm);
+    gap: 7px;
+  }
+
+  .game-view .dossier-section {
+    order: 3;
+    gap: 7px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  .game-view .result-footer {
+    order: 4;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  /* While actively playing on phones, show newest unlocked clue right below guess input */
+  .game-view.is-playing .latest-spotlight {
     display: none;
   }
 
-  /* 2. Middle Scrollable Zone: Revealed Clues newest-first */
-  body.mobile-play-lock .dossier-section {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    gap: 6px;
-    padding-bottom: 8px;
-  }
-
-  body.mobile-play-lock .clues-grid {
+  .game-view.is-playing .clues-grid {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
   }
 
-  body.mobile-play-lock .clue-card {
+  .game-view.is-playing .clue-card {
     order: var(--mobile-order, 0);
-    padding: 9px 12px;
+    padding: 10px 12px;
     gap: 3px;
   }
 
-  body.mobile-play-lock .clue-card.is-locked,
-  body.mobile-play-lock .clue-card.is-next {
+  .game-view.is-playing .clue-card.is-locked,
+  .game-view.is-playing .clue-card.is-next {
     display: none;
   }
 
-  /* 3. Bottom Fixed Zone: Typing Bar pinned directly above phone keyboard */
-  body.mobile-play-lock .guess-dock {
-    position: static;
-    flex-shrink: 0;
-    margin: 0 -12px;
-    padding: 8px 12px max(8px, env(safe-area-inset-bottom));
-    gap: 6px;
+  .guess-input {
+    height: 46px;
+    padding: 0 42px 0 12px;
   }
 
-  body.mobile-play-lock .attempts-row {
+  .clear-input-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .guess-submit {
+    height: 46px;
+    padding: 0 16px;
+    min-width: 76px;
+  }
+
+  .quick-actions {
+    margin-left: auto;
+  }
+
+  .quick-actions .btn-xs {
+    min-height: 36px;
+    padding: 0 11px;
+  }
+
+  .attempts-row {
     flex-wrap: nowrap;
     overflow-x: auto;
+    max-width: 100%;
     padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
   }
 
-  body.mobile-play-lock .attempts-list {
+  .attempts-list {
     flex-wrap: nowrap;
   }
 
-  body.mobile-play-lock .attempt-pill {
+  .attempt-pill {
     white-space: nowrap;
-  }
-
-  /* Extra-compact mode automatically engaged when software keyboard is open */
-  body.mobile-play-lock.keyboard-open .site-header {
-    display: none;
-  }
-
-  body.mobile-play-lock.keyboard-open .mobile-inline-pause {
-    display: inline-flex;
-  }
-
-  body.mobile-play-lock.keyboard-open .timeline-ruler,
-  body.mobile-play-lock.keyboard-open .dossier-header {
-    display: none;
-  }
-
-  body.mobile-play-lock.keyboard-open .timeline-card {
-    padding: 8px 11px;
-    gap: 5px;
-  }
-
-  body.mobile-play-lock.keyboard-open .guess-input,
-  body.mobile-play-lock.keyboard-open .guess-submit {
-    height: 42px;
-  }
-
-  body.mobile-play-lock.keyboard-open .guess-dock {
-    padding: 6px 12px 6px;
-    gap: 5px;
+    flex-shrink: 0;
   }
 }
 
@@ -1810,7 +1937,7 @@ kbd {
 
 .difficulty-switch {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   padding: 4px;
   border-radius: var(--radius-md);

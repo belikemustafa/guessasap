@@ -1196,8 +1196,13 @@
       }
     }
 
-    // Keep newest clue scrolled to top in the mobile clue pane
-    if (newlyUnlockedIndex >= 0 && els.dossierSection && window.innerWidth <= 640) {
+    // Keep newest clue scrolled to top if dossier pane is independently scrollable
+    if (
+      newlyUnlockedIndex >= 0 &&
+      els.dossierSection &&
+      window.innerWidth <= 640 &&
+      els.dossierSection.scrollHeight > els.dossierSection.clientHeight + 2
+    ) {
       els.dossierSection.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
@@ -1331,52 +1336,68 @@
     state.rafId = requestAnimationFrame(tick);
   }
 
-  // --- MOBILE VISUAL VIEWPORT LOCK (Keeps Timer + Clues + Input Visible Above Phone Keyboard) ---
-  let baselineViewportHeight = window.innerHeight || 0;
-  let lastViewportWidth = window.innerWidth || 0;
-
-  function setMobilePlayLock(locked) {
-    document.documentElement.classList.toggle('mobile-play-lock', locked);
-    document.body.classList.toggle('mobile-play-lock', locked);
-    if (!locked) {
-      document.body.classList.remove('keyboard-open');
+  // --- STABLE VIEWPORT & MOBILE KEYBOARD-JUMP PROTECTION ---
+  function isTextInputElement(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const type = (el.type || 'text').toLowerCase();
+      return (
+        type !== 'checkbox' &&
+        type !== 'radio' &&
+        type !== 'range' &&
+        type !== 'button' &&
+        type !== 'submit'
+      );
     }
-    syncVisualViewport();
+    return Boolean(el.isContentEditable);
   }
 
-  function syncVisualViewport() {
-    const vv = window.visualViewport;
+  function focusNoScroll(el) {
+    if (!el || typeof el.focus !== 'function') return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch (_) {
+      el.focus();
+    }
+  }
+
+  let stableViewportWidth = window.innerWidth || 0;
+  let preFocusScrollY = 0;
+  let isInputFocused = false;
+  let userScrolledWhileFocused = false;
+  let restoreScrollTimer = null;
+
+  function lockStableViewportHeight(force = false) {
     const widthNow = window.innerWidth || 0;
-    if (Math.abs(widthNow - lastViewportWidth) > 40) {
-      // Orientation changed — reset baseline height
-      lastViewportWidth = widthNow;
-      baselineViewportHeight = vv ? vv.height : window.innerHeight;
+    // Ignore height-only resizes (virtual keyboard open/close or browser bar show/hide)
+    if (
+      !force &&
+      (isTextInputElement(document.activeElement) || Math.abs(widthNow - stableViewportWidth) <= 1)
+    ) {
+      return;
     }
-
-    const vh = vv ? vv.height : window.innerHeight;
-    const vTop = vv ? vv.offsetTop : 0;
-
-    if (vh > baselineViewportHeight) {
-      baselineViewportHeight = vh;
+    stableViewportWidth = widthNow;
+    const h = window.innerHeight || document.documentElement.clientHeight;
+    if (h > 0) {
+      document.documentElement.style.setProperty('--stable-vh', `${Math.round(h)}px`);
     }
+  }
 
-    document.documentElement.style.setProperty('--vv-height', `${Math.round(vh)}px`);
-    document.documentElement.style.setProperty('--vv-top', `${Math.round(vTop)}px`);
-
-    const isMobileWidth = widthNow <= 640;
-    const shrankForKeyboard = baselineViewportHeight - vh > 110;
-    const inputFocusedOnTouch = isTouchDevice() && document.activeElement === els.guessInput;
-    const kbOpen =
-      isMobileWidth &&
-      state.phase === 'playing' &&
-      (shrankForKeyboard || inputFocusedOnTouch);
-
-    document.body.classList.toggle('keyboard-open', kbOpen);
-
-    // Prevent iOS Safari from drifting the outer document scroll while locked
-    if (isMobileWidth && state.phase === 'playing' && window.scrollY !== 0) {
-      window.scrollTo(0, 0);
+  function resetKeyboardScrollTracking() {
+    if (restoreScrollTimer) {
+      clearTimeout(restoreScrollTimer);
+      restoreScrollTimer = null;
     }
+    isInputFocused = false;
+    userScrolledWhileFocused = false;
+    preFocusScrollY = 0;
+  }
+
+  function setPlayingLayout(isPlaying) {
+    document.body.classList.toggle('is-playing', isPlaying);
+    els.gameView.classList.toggle('is-playing', isPlaying);
   }
 
   // --- ROUND LIFECYCLE ---
@@ -1428,7 +1449,7 @@
     els.guessSubmitBtn.disabled = false;
     setFeedback('Guess anytime — earlier answers earn more points.', 'muted');
 
-    setMobilePlayLock(true);
+    setPlayingLayout(true);
     buildTimelineDOM();
     buildClueSlots();
     renderClueStates(0);
@@ -1436,7 +1457,7 @@
     updatePauseButton();
     updatePoolIndicator();
 
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo(0, 0);
     if (els.dossierSection) els.dossierSection.scrollTop = 0;
     sfxUnlock();
 
@@ -1445,7 +1466,7 @@
 
     if (!isTouchDevice()) {
       setTimeout(() => {
-        els.guessInput.focus();
+        focusNoScroll(els.guessInput);
       }, 40);
     }
   }
@@ -1465,11 +1486,12 @@
     const person = state.currentPerson;
     const elapsedSec = state.elapsedMs / 1000;
 
+    resetKeyboardScrollTracking();
     if (document.activeElement === els.guessInput) {
       els.guessInput.blur();
     }
 
-    setMobilePlayLock(false);
+    setPlayingLayout(false);
 
     let earnedPoints = 0;
     const isHardPerson = person.difficulty === 'hard';
@@ -1549,7 +1571,8 @@
     stopLoop();
     state.phase = 'start';
     state.paused = false;
-    setMobilePlayLock(false);
+    resetKeyboardScrollTracking();
+    setPlayingLayout(false);
     els.gameView.classList.add('hidden');
     els.startView.classList.remove('hidden');
     updatePauseButton();
@@ -1637,7 +1660,7 @@
   els.clearInputBtn.addEventListener('click', () => {
     els.guessInput.value = '';
     els.clearInputBtn.classList.add('hidden');
-    els.guessInput.focus();
+    focusNoScroll(els.guessInput);
   });
 
   els.guessForm.addEventListener('submit', (e) => {
@@ -1657,7 +1680,7 @@
     addAttemptPill(raw);
     els.guessInput.value = '';
     els.clearInputBtn.classList.add('hidden');
-    els.guessInput.focus();
+    focusNoScroll(els.guessInput);
 
     els.guessInput.classList.remove('shake');
     void els.guessInput.offsetWidth;
@@ -1699,7 +1722,7 @@
     renderClueStates(-1);
     renderTimelineVisuals();
     if (!state.paused && !isTouchDevice()) {
-      els.guessInput.focus();
+      focusNoScroll(els.guessInput);
     }
   }
 
@@ -1707,20 +1730,75 @@
   els.mobilePauseBtn?.addEventListener('click', togglePause);
   els.resumeInlineBtn.addEventListener('click', togglePause);
 
-  // Sync visual viewport smoothly when mobile keyboard opens/closes or Safari scrolls
-  els.guessInput.addEventListener('focus', () => {
-    syncVisualViewport();
-    setTimeout(syncVisualViewport, 120);
-    setTimeout(syncVisualViewport, 320);
+  // Guard resize so keyboard-triggered height changes never jump the layout
+  window.addEventListener('resize', () => {
+    if (isTextInputElement(document.activeElement)) return;
+    lockStableViewportHeight(false);
   });
-  els.guessInput.addEventListener('blur', () => {
-    setTimeout(syncVisualViewport, 80);
+
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+      if (!isTextInputElement(document.activeElement)) {
+        lockStableViewportHeight(true);
+      }
+    }, 200);
   });
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', syncVisualViewport);
-    window.visualViewport.addEventListener('scroll', syncVisualViewport);
-  }
-  window.addEventListener('resize', syncVisualViewport);
+
+  window.addEventListener(
+    'touchmove',
+    () => {
+      if (isInputFocused) userScrolledWhileFocused = true;
+    },
+    { passive: true }
+  );
+
+  // Prevent accidental vertical scroll jumps on mobile focusin and restore shifted scroll on focusout
+  document.addEventListener('focusin', (e) => {
+    if (!isTextInputElement(e.target)) return;
+    if (restoreScrollTimer) {
+      clearTimeout(restoreScrollTimer);
+      restoreScrollTimer = null;
+    }
+    if (!isInputFocused) {
+      preFocusScrollY = window.scrollY || window.pageYOffset || 0;
+      userScrolledWhileFocused = false;
+    }
+    isInputFocused = true;
+
+    if (isTouchDevice() && window.innerWidth <= 768) {
+      const rect = e.target.getBoundingClientRect();
+      if (rect.top >= 0 && rect.bottom <= window.innerHeight * 0.55) {
+        requestAnimationFrame(() => {
+          const curY = window.scrollY || window.pageYOffset || 0;
+          if (!userScrolledWhileFocused && Math.abs(curY - preFocusScrollY) > 4) {
+            window.scrollTo(0, preFocusScrollY);
+          }
+        });
+      }
+    }
+  });
+
+  document.addEventListener('focusout', (e) => {
+    if (!isTextInputElement(e.target)) return;
+    restoreScrollTimer = setTimeout(() => {
+      restoreScrollTimer = null;
+      if (isTextInputElement(document.activeElement)) return;
+      const wasUserScrolled = userScrolledWhileFocused;
+      const savedY = preFocusScrollY;
+      isInputFocused = false;
+      userScrolledWhileFocused = false;
+
+      if (isTouchDevice() && window.innerWidth <= 768) {
+        const curY = window.scrollY || window.pageYOffset || 0;
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        if (curY > maxScroll) {
+          window.scrollTo({ top: maxScroll, behavior: 'auto' });
+        } else if (!wasUserScrolled && Math.abs(curY - savedY) > 2) {
+          window.scrollTo({ top: Math.min(savedY, maxScroll), behavior: 'auto' });
+        }
+      }
+    }, 120);
+  });
 
   els.soundBtn.addEventListener('click', () => {
     state.soundEnabled = !state.soundEnabled;
@@ -1768,7 +1846,7 @@
   });
 
   // --- INIT ---
-  syncVisualViewport();
+  lockStableViewportHeight(true);
   loadPreferences();
   buildTimelineDOM();
   renderDifficultyPills();
