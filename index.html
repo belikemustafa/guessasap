@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>GuessASAP — 50 Seconds · 10 Clues</title>
   <meta name="description" content="Guess the famous person in 50 seconds. 10 progressive clues revealed every 5 seconds across 300+ global, Indian, Kannada, and historical icons." />
   <meta property="og:title" content="GuessASAP — 50 Seconds · 10 Clues" />
@@ -15,6 +16,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
   <div class="app-shell">
     <!-- Minimal Header -->
     <header class="site-header">
@@ -120,7 +122,7 @@
     </header>
 
     <!-- Main Stage -->
-    <main class="main-stage">
+    <main class="main-stage" id="main-content" tabindex="-1">
       <!-- START VIEW -->
       <section id="start-view" class="start-view fade-in">
         <div class="start-stack">
