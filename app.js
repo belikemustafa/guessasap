@@ -335,8 +335,8 @@
   // --- FUZZY MATCHING ---
   function normalize(str) {
     return String(str || '')
+      .normalize('NFKD')
       .toLowerCase()
-      .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ')
@@ -378,6 +378,7 @@
 
     let minDist = Infinity;
     for (const t of targets) {
+      if (Math.abs(guess.length - t.length) > 3) continue;
       const dist = levenshtein(guess, t);
       if (dist < minDist) minDist = dist;
       const maxAllowed = t.length >= 9 ? 2 : t.length >= 5 ? 1 : 0;
@@ -1667,7 +1668,7 @@
     e.preventDefault();
     if (state.phase !== 'playing' || state.paused) return;
 
-    const raw = els.guessInput.value.trim();
+    const raw = els.guessInput.value.trim().slice(0, 120);
     if (!raw) return;
 
     const verdict = evaluateGuess(raw, state.currentPerson);
